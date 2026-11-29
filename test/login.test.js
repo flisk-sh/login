@@ -54,11 +54,11 @@ describe('HTTP methods', () => {
 
 describe('where a visitor may be sent back', () => {
   test.each([
-    'https://grow.flisk.si/auth/done', 'https://chat.flisk.si/', 'https://learn.flisk.si/x?y=1',
+    'https://grow.flisk.si/auth/done', 'https://chat.flisk.si/', 'https://learn.flisk.si/x?y=1', 'https://flisk.sh/#pricing',
   ])('allows %s', (u) => expect(allowedReturn(u)?.href).toBe(new URL(u).href));
   test.each([
     'https://evil.com/', 'https://flisk.si.evil.com/', 'https://evil.com/?https://grow.flisk.si', 'http://grow.flisk.si/',
-    'https://pages.flisk.si/@x/y', 'https://user:pw@grow.flisk.si/', 'https://grow.flisk.si:8443/', 'javascript:alert(1)', '', 'https://flisk.si/', 'http://localhost:3000/',
+    'https://pages.flisk.si/@x/y', 'https://user:pw@grow.flisk.si/', 'https://grow.flisk.si:8443/', 'javascript:alert(1)', '', 'https://flisk.si/', 'http://localhost:3000/', 'https://cmd.flisk.sh/', 'https://flisk.sh.evil.com/', 'http://flisk.sh/', 'https://flisk.sh:8443/',
   ])('refuses %s', (u) => expect(allowedReturn(u)).toBeNull());
   test('localhost only when dev mode is on', () => {
     expect(allowedReturn('http://localhost:3000/a', { ALLOW_LOCAL: '1' })?.origin).toBe('http://localhost:3000');
