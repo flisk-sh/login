@@ -5,7 +5,6 @@ import { makeKeys } from '../src/token.js';
 
 const EXPECTED = {
   'x-content-type-options': 'nosniff',
-  'x-frame-options': 'SAMEORIGIN',
   'strict-transport-security': 'max-age=31536000; includeSubDomains',
   'referrer-policy': 'strict-origin-when-cross-origin',
   'permissions-policy': 'camera=(), microphone=(), geolocation=()',
@@ -44,10 +43,18 @@ test('the callback keeps its own stricter no-referrer policy and the redirect ba
   expectBaseline(res, ['referrer-policy']);
 });
 
+test('the pages allow framing by the analytics dashboard and no longer send X-Frame-Options SAMEORIGIN', async () => {
+  const res = await call('/');
+  expect(res.headers.get('x-frame-options')).toBeNull();
+  expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'self' https://analytics.flisk.si");
+  const existing = withSecurityHeaders(new Response('x', { headers: { 'content-security-policy': "default-src 'none'" } }));
+  expect(existing.headers.get('content-security-policy')).toContain("frame-ancestors 'self' https://analytics.flisk.si");
+});
+
 test('a missing header is added, an existing one is kept and an existing CSP gets frame-ancestors', () => {
   const res = withSecurityHeaders(new Response('x', { headers: { 'x-frame-options': 'DENY', 'content-security-policy': "default-src 'none'" } }));
   expect(res.headers.get('x-frame-options')).toBe('DENY');
-  expect(res.headers.get('content-security-policy')).toBe("default-src 'none'; frame-ancestors 'self'");
+  expect(res.headers.get('content-security-policy')).toBe("default-src 'none'; frame-ancestors 'self' https://analytics.flisk.si");
   const kept = withSecurityHeaders(new Response('x', { headers: { 'content-security-policy': "frame-ancestors 'none'" } }));
   expect(kept.headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
 });
