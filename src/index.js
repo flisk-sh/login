@@ -1,4 +1,5 @@
 import { signToken } from './token.js';
+import { allowedRead, openGrant, sealGrant, SCOPES } from './grant.js';
 import { withSecurityHeaders } from './security-headers.js';
 
 const enc = new TextEncoder();
@@ -77,12 +78,15 @@ export async function handle(req, env, deps = {}) {
     const back = allowedReturn(url.searchParams.get('return'), env);
     if (!back) return fail('that return address is not a Flisk site');
     if (!env.GITHUB_CLIENT_ID || !env.STATE_SECRET) return fail('login is not set up yet');
+    const connect = url.searchParams.get('connect');
+    if (connect && connect !== 'github-read') return fail('that connect option is not known');
     const state = rand();
-    const body = `${state}.${encodeURIComponent(back.href)}`;
+    const body = `${state}.${connect ? 'c' : 'n'}.${encodeURIComponent(back.href)}`;
     const g = new URL('https://github.com/login/oauth/authorize');
     g.searchParams.set('client_id', env.GITHUB_CLIENT_ID);
     g.searchParams.set('redirect_uri', `${env.PUBLIC_ORIGIN}/callback`);
     g.searchParams.set('state', state);
+    if (connect) g.searchParams.set('scope', SCOPES);
     return new Response(null, { status: 302, headers: { location: g.href, 'set-cookie': stateCookie(`${body}.${await hmac(env.STATE_SECRET, body)}`, 600), 'cache-control': 'no-store' } });
   }
 
@@ -91,7 +95,7 @@ export async function handle(req, env, deps = {}) {
     const at = raw.lastIndexOf('.');
     const body = raw.slice(0, at);
     if (!raw || !env.STATE_SECRET || (await hmac(env.STATE_SECRET, body)) !== raw.slice(at + 1)) return fail('the sign-in expired');
-    const [state, enc2] = [body.slice(0, body.indexOf('.')), body.slice(body.indexOf('.') + 1)];
+    const [state, flag, enc2] = [body.slice(0, body.indexOf('.')), body.split('.')[1], body.split('.').slice(2).join('.')];
     const back = allowedReturn(decodeURIComponent(enc2), env);
     const code = url.searchParams.get('code');
     if (!back || !code || url.searchParams.get('state') !== state) return fail('the sign-in did not match');
@@ -102,9 +106,28 @@ export async function handle(req, env, deps = {}) {
     const login = gh?.login;
     if (!Number.isSafeInteger(gh?.id) || typeof login !== 'string' || !/^[A-Za-z0-9-]{1,39}$/.test(login)) return fail('GitHub did not say who you are');
     const token = await signToken(env.SIGNING_KEY, { login, id: gh.id, aud: back.origin }, now);
+    if (flag === 'c') {
+      // Connect: the grant goes in a POST body so it never sits in a URL, a log or the history. The page posts at once.
+      const grant = await sealGrant(env.STATE_SECRET, { token: tok.access_token, login }, now);
+      const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+      return new Response(`${PAGE}<title>Signing in</title><body onload="document.forms[0].submit()"><form method="post" action="${esc(back.href)}"><input type="hidden" name="flisk_token" value="${esc(token)}"><input type="hidden" name="flisk_grant" value="${esc(grant)}"><noscript><button>Continue</button></noscript></form></body>`, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'set-cookie': stateCookie('', 0), 'x-robots-tag': 'noindex' } });
+    }
     const to = new URL(back.href);
     to.searchParams.set('flisk_token', token);
     return new Response(null, { status: 302, headers: { location: to.href, 'set-cookie': stateCookie('', 0), 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
+  }
+
+  if (url.pathname.startsWith('/github/')) {
+    // Server-to-server only: a browser call carries an Origin header and is refused, so a page script cannot use a grant.
+    if (req.method !== 'GET') return ok('Method Not Allowed', 405, 'text/plain');
+    if (req.headers.get('origin')) return ok('this is for servers, not browsers', 403, 'text/plain');
+    const read = allowedRead(url.pathname, url.search);
+    if (!read) return ok('that GitHub read is not allowed', 403, 'text/plain');
+    const grant = await openGrant(env.STATE_SECRET || '', /^Bearer (\S+)$/.exec(req.headers.get('authorization') || '')?.[1] || '', now);
+    if (!grant) return ok('the grant is missing or expired; sign in again', 401, 'text/plain');
+    const r = await fetchImpl(`https://api.github.com${read}`, { headers: { authorization: `Bearer ${grant.token}`, 'user-agent': 'flisk-login', accept: req.headers.get('accept') || 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' }, redirect: 'follow' });
+    const out = new Headers({ 'content-type': r.headers.get('content-type') || 'application/octet-stream', 'cache-control': 'no-store' });
+    return new Response(r.body, { status: r.status, headers: out });
   }
   return ok('not found', 404, 'text/plain');
 }
