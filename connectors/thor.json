@@ -1,0 +1,56 @@
+{
+  "service": "thor",
+  "origin": "https://login.flisk.si/thor",
+  "auth": "login.flisk.si",
+  "connect": "thor",
+  "oauth": {
+    "authorize": "https://auth.thorcommerce.io/oauth2/authorize",
+    "token": "https://auth.thorcommerce.io/oauth2/token",
+    "scope": "openid email profile offline_access",
+    "resource": "https://mcp.thorcommerce.io/mcp",
+    "pkce": "S256",
+    "client": "https://login.flisk.si/oauth/thor-client.json",
+    "redirect": "https://login.flisk.si/oauth/thor/callback"
+  },
+  "mcp": "https://mcp.thorcommerce.io/mcp",
+  "note": "Thor Commerce Admin, read only. The merchant approves once on Thor's own consent page (and picks the organization); there is nothing to type and no token to copy. Public PKCE client: client_id is the client document's own URL, so there is no client secret anywhere. login.flisk.si keeps Thor's tokens sealed in an opaque grant (t1.), refreshes them, and is the only place that calls Thor. A site sends POST login.flisk.si/thor/read with Authorization: Bearer <grant> and a JSON body {calls:[{name, arguments}]} (at most 5); login runs only the mcpTool names of the read capabilities below and returns {results, grant} (a renewed grant to store in place of the old one). Server to server only. Writes (mutate_graphql) are not part of this connector.",
+  "capabilities": [
+    {
+      "id": "projects_list",
+      "title": "List stores",
+      "does": "Lists the Thor projects (stores) the approved organization can reach, with their storefront slugs.",
+      "access": "read",
+      "http": "POST /read",
+      "graphql": true,
+      "mcpTool": "list_projects",
+      "input": {}
+    },
+    {
+      "id": "schema_describe",
+      "title": "Describe the Admin schema",
+      "does": "Describes types and fields of Thor's Admin GraphQL schema for one project.",
+      "access": "read",
+      "http": "POST /read",
+      "graphql": true,
+      "mcpTool": "describe_schema",
+      "input": {
+        "project": "project slug from projects_list",
+        "type": "optional type name"
+      }
+    },
+    {
+      "id": "admin_query",
+      "title": "Run an Admin query",
+      "does": "Runs a read-only Admin GraphQL query (stores, price channels, products, variant prices). Chat uses it to find the store id, price channel and currency by itself.",
+      "access": "read",
+      "http": "POST /read",
+      "graphql": true,
+      "mcpTool": "query_graphql",
+      "input": {
+        "project": "project slug from projects_list",
+        "query": "a GraphQL query (Thor refuses mutations on this tool)",
+        "variables": "optional object"
+      }
+    }
+  ]
+}

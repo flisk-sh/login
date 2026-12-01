@@ -67,3 +67,14 @@ describe('/thor/read', () => {
     expect((await handle(read(await grantFor()), env, { fetch: t.f, now: NOW })).status).toBe(401);
   });
 });
+
+// The connector description drives the flow: its read tools are the only ones allowed, and it holds no write.
+import { READ_TOOLS, THOR, THOR_AUTHORIZE } from '../src/thor-connect.js';
+describe('connector description', () => {
+  test('the allow list is the description\'s read tools, with no write', () => {
+    expect([...READ_TOOLS].sort()).toEqual(['describe_schema', 'list_projects', 'query_graphql']);
+    expect(READ_TOOLS.has('mutate_graphql')).toBe(false);
+    expect(THOR_AUTHORIZE).toBe(THOR.oauth.authorize);
+    expect(JSON.stringify(THOR)).not.toMatch(/secret"\s*:/i);
+  });
+});

@@ -3,11 +3,15 @@
 // own authorize page with PKCE (S256, public client, no secret); Thor returns a code to /oauth/thor/callback, which swaps it for
 // Thor's tokens. The tokens go into an opaque grant sealed under a key of their own (not the GitHub grant key), so a GitHub
 // grant can never be used as a Thor one or the reverse. The grant reaches chat in a POST body, never in a URL.
-export const THOR_AUTHORIZE = 'https://auth.thorcommerce.io/oauth2/authorize';
-export const THOR_TOKEN = 'https://auth.thorcommerce.io/oauth2/token';
-export const THOR_SCOPE = 'openid email profile offline_access';
+// Every Thor-specific address comes from the connector description (a copy of flisk-sh/connectors' connectors/thor.json;
+// that repo's check fails when the two differ). Adding another OAuth connector is a description, not new constants.
+import THOR from '../connectors/thor.json';
+export { THOR };
+export const THOR_AUTHORIZE = THOR.oauth.authorize;
+export const THOR_TOKEN = THOR.oauth.token;
+export const THOR_SCOPE = THOR.oauth.scope;
 // Thor's MCP server (Admin reads). Asked for as the token's resource (RFC 8707), so the token is valid there.
-export const THOR_RESOURCE = 'https://mcp.thorcommerce.io/mcp';
+export const THOR_RESOURCE = THOR.oauth.resource;
 // A grant lives this long; the access token inside it is refreshed with its refresh token when it runs out.
 export const GRANT_SECONDS = 90 * 24 * 3600;
 const PENDING_SECONDS = 600;
@@ -108,7 +112,8 @@ async function mcpCall(fetchImpl, token, session, id, method, params) {
 
 // The read-only tools chat may call. Anything else is refused before it reaches Thor.
 // query_graphql runs one Admin query; Thor itself rejects mutations and subscriptions there. mutate_graphql is never allowed.
-export const READ_TOOLS = new Set(['list_projects', 'describe_schema', 'query_graphql']);
+// Only the description's read actions run; a write tool (mutate_graphql) is not in it, so it is refused.
+export const READ_TOOLS = new Set(THOR.capabilities.filter((c) => c.access === 'read' && c.mcpTool).map((c) => c.mcpTool));
 
 // Opens an MCP session and runs reads: the tool names, then each allowed call. Returns plain results, never the token.
 export async function thorRead(fetchImpl, token, calls = []) {

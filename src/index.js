@@ -1,8 +1,8 @@
 import { signToken } from './token.js';
 import { allowedRead, openGrant, sealGrant, SCOPES } from './grant.js';
 import { withSecurityHeaders } from './security-headers.js';
-import { GRANT_SECONDS, authorizeUrl, exchangeCode, openThor, pkce, refreshTokens, sealThor, thorRead } from './thor-connect.js';
-const THOR_REDIRECT = 'https://login.flisk.si/oauth/thor/callback';
+import { GRANT_SECONDS, THOR, authorizeUrl, exchangeCode, openThor, pkce, refreshTokens, sealThor, thorRead } from './thor-connect.js';
+const THOR_REDIRECT = THOR.oauth.redirect;
 const THOR_COOKIE = 'login_thor';
 
 const enc = new TextEncoder();
@@ -10,14 +10,14 @@ const COOKIE = 'login_state';
 // Thor's OAuth client (public, PKCE, no secret). client_id is this document's own URL, so no registration is needed.
 // Redirect target is added with the connect flow; until then nothing can complete a sign-in with it.
 export const THOR_CLIENT = {
-  client_id: 'https://login.flisk.si/oauth/thor-client.json',
+  client_id: THOR.oauth.client,
   client_name: 'Flisk Login',
   client_uri: 'https://login.flisk.si',
-  redirect_uris: ['https://login.flisk.si/oauth/thor/callback'],
+  redirect_uris: [THOR.oauth.redirect],
   grant_types: ['authorization_code', 'refresh_token'],
   response_types: ['code'],
   token_endpoint_auth_method: 'none',
-  scope: 'openid email profile offline_access',
+  scope: THOR.oauth.scope,
 };
 const ok = (body, status = 200, type = 'text/html; charset=utf-8', cache = 'no-store') => new Response(body, { status, headers: { 'content-type': type, 'cache-control': cache, 'x-robots-tag': 'noindex' } });
 // The tab icon travels inline so the Worker needs no static assets; /favicon.ico answers with the same drawing for the
