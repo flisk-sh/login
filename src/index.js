@@ -1,6 +1,9 @@
 import { signToken } from './token.js';
 import { allowedRead, openGrant, sealGrant, SCOPES } from './grant.js';
 import { withSecurityHeaders } from './security-headers.js';
+import { authorizeUrl, exchangeCode, openThor, pkce, sealThor } from './thor-connect.js';
+const THOR_REDIRECT = 'https://login.flisk.si/oauth/thor/callback';
+const THOR_COOKIE = 'login_thor';
 
 const enc = new TextEncoder();
 const COOKIE = 'login_state';
@@ -48,6 +51,8 @@ async function hmac(secret, text) {
   return btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 const cookieOf = (req) => new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`).exec(req.headers.get('cookie') || '')?.[1] || '';
+const thorCookieOf = (req) => new RegExp(`(?:^|;\\s*)${THOR_COOKIE}=([^;]+)`).exec(req.headers.get('cookie') || '')?.[1] || '';
+const thorCookie = (value, age) => `${THOR_COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`;
 const stateCookie = (value, age) => `${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`;
 const rand = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
 const fail = (why) => ok(`${PAGE}<title>Flisk Account: sign-in failed</title><p>Sign-in did not work: ${why}. Go back to the site and try again.</p>`, 400);
@@ -93,6 +98,23 @@ export async function handle(req, env, deps = {}) {
     return ok(JSON.stringify(THOR_CLIENT), 200, 'application/json; charset=utf-8', 'public, max-age=3600');
   }
 
+  // Thor sends the visitor back here with a code. Off unless THOR_CONNECT=1 (then it is simply not there).
+  if (url.pathname === '/oauth/thor/callback') {
+    if (env.THOR_CONNECT !== '1') return ok('not found', 404, 'text/plain');
+    const pending = await openThor(env.STATE_SECRET || '', thorCookieOf(req), now);
+    const code = url.searchParams.get('code');
+    if (!pending || !code || url.searchParams.get('state') !== pending.s) return fail('the Thor sign-in did not match');
+    const back = allowedReturn(pending.b, env);
+    if (!back) return fail('the return address is no longer allowed');
+    const tok = await exchangeCode({ fetchImpl, clientId: THOR_CLIENT.client_id, redirectUri: THOR_REDIRECT, code, verifier: pending.v });
+    if (!tok) return fail('Thor did not accept the sign-in');
+    // The site gets a login token for who connected, plus Thor's tokens sealed under the Thor key. Neither is in a URL.
+    const token = await signToken(env.SIGNING_KEY || '', { login: pending.l, id: pending.i, aud: back.origin }, now);
+    const grant = await sealThor(env.STATE_SECRET || '', { t: tok.access_token, r: tok.refresh_token, l: pending.l, i: pending.i }, now, tok.expires_in);
+    const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    return new Response(`${PAGE}<title>Connecting Thor</title><body onload="document.forms[0].submit()"><form method="post" action="${esc(back.href)}"><input type="hidden" name="flisk_token" value="${esc(token)}"><input type="hidden" name="flisk_thor_grant" value="${esc(grant)}"><noscript><button>Continue</button></noscript></form></body>`, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'set-cookie': thorCookie('', 0), 'x-robots-tag': 'noindex' } });
+  }
+
   if (url.pathname === '/favicon.ico') return ok(ICON_SVG, 200, 'image/svg+xml', 'public, max-age=86400');
 
   if (url.pathname === '/start') {
@@ -100,14 +122,15 @@ export async function handle(req, env, deps = {}) {
     if (!back) return fail('that return address is not a Flisk site');
     if (!env.GITHUB_CLIENT_ID || !env.STATE_SECRET) return fail('login is not set up yet');
     const connect = url.searchParams.get('connect');
-    if (connect && connect !== 'github-read') return fail('that connect option is not known');
+    const thorOn = env.THOR_CONNECT === '1' && connect === 'thor';
+    if (connect && connect !== 'github-read' && !thorOn) return fail('that connect option is not known');
     const state = rand();
-    const body = `${state}.${connect ? 'c' : 'n'}.${encodeURIComponent(back.href)}`;
+    const body = `${state}.${thorOn ? 't' : connect ? 'c' : 'n'}.${encodeURIComponent(back.href)}`;
     const g = new URL('https://github.com/login/oauth/authorize');
     g.searchParams.set('client_id', env.GITHUB_CLIENT_ID);
     g.searchParams.set('redirect_uri', `${env.PUBLIC_ORIGIN}/callback`);
     g.searchParams.set('state', state);
-    if (connect) g.searchParams.set('scope', SCOPES);
+    if (connect && !thorOn) g.searchParams.set('scope', SCOPES);
     return new Response(null, { status: 302, headers: { location: g.href, 'set-cookie': stateCookie(`${body}.${await hmac(env.STATE_SECRET, body)}`, 600), 'cache-control': 'no-store' } });
   }
 
@@ -127,6 +150,18 @@ export async function handle(req, env, deps = {}) {
     // The GitHub token is never stored and never sent on: only the name leaves this Worker.
     const login = gh?.login;
     if (!Number.isSafeInteger(gh?.id) || typeof login !== 'string' || !/^[A-Za-z0-9-]{1,39}$/.test(login)) return fail('GitHub did not say who you are');
+    if (flag === 't') {
+      // Thor connect: the GitHub identity was only needed to know who is connecting. Send the visitor to Thor with PKCE; the
+      // GitHub token is dropped here and never stored. The pending state (verifier, owner, return page) is sealed in a cookie.
+      const p = await pkce();
+      const st = rand();
+      const pending = await sealThor(env.STATE_SECRET || '', { s: st, v: p.verifier, l: login, i: gh.id, b: back.href }, now);
+      const to = authorizeUrl({ clientId: THOR_CLIENT.client_id, redirectUri: THOR_REDIRECT, state: st, challenge: p.challenge });
+      const h = new Headers({ location: to, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
+      h.append('set-cookie', stateCookie('', 0));
+      h.append('set-cookie', thorCookie(pending, 600));
+      return new Response(null, { status: 302, headers: h });
+    }
     const token = await signToken(env.SIGNING_KEY, { login, id: gh.id, aud: back.origin }, now);
     if (flag === 'c') {
       // Connect: the grant goes in a POST body so it never sits in a URL, a log or the history. The page posts at once.
