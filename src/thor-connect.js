@@ -75,8 +75,13 @@ export async function refreshTokens({ fetchImpl, clientId, refresh }) {
 }
 
 async function tokenCall(fetchImpl, body) {
-  const r = await fetchImpl(THOR_TOKEN, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }, body, redirect: 'error' }).catch(() => null);
-  if (!r || !r.ok) return null;
+  const r = await fetchImpl(THOR_TOKEN, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }, body, redirect: 'manual' }).catch((e) => { console.log(JSON.stringify({ event: 'thor_token_fetch_failed', message: String(e?.message || e).slice(0, 160) })); return null; });
+  if (!r || !r.ok) {
+    // Thor's error code only (e.g. invalid_grant, invalid_target); never the code, verifier or a token.
+    const e = r ? await r.json().catch(() => ({})) : {};
+    console.log(JSON.stringify({ event: 'thor_token_refused', status: r?.status ?? 0, error: String(e.error || '').slice(0, 60), detail: String(e.error_description || '').slice(0, 160) }));
+    return null;
+  }
   const t = await r.json().catch(() => null);
   if (typeof t?.access_token !== 'string' || !t.access_token) return null;
   return { access_token: t.access_token, refresh_token: typeof t.refresh_token === 'string' ? t.refresh_token : '', expires_in: Number.isSafeInteger(t.expires_in) && t.expires_in > 0 ? t.expires_in : 3600 };
@@ -86,7 +91,7 @@ async function tokenCall(fetchImpl, body) {
 async function mcpCall(fetchImpl, token, session, id, method, params) {
   const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-06-18' };
   if (session) headers['mcp-session-id'] = session;
-  const r = await fetchImpl(THOR_RESOURCE, { method: 'POST', headers, body: JSON.stringify(id == null ? { jsonrpc: '2.0', method, params } : { jsonrpc: '2.0', id, method, params }), redirect: 'error' });
+  const r = await fetchImpl(THOR_RESOURCE, { method: 'POST', headers, body: JSON.stringify(id == null ? { jsonrpc: '2.0', method, params } : { jsonrpc: '2.0', id, method, params }), redirect: 'manual' });
   const next = r.headers.get('mcp-session-id') || session;
   if (id == null || r.status >= 400) return { status: r.status, session: next };
   const text = await r.text();
@@ -102,7 +107,8 @@ async function mcpCall(fetchImpl, token, session, id, method, params) {
 }
 
 // The read-only tools chat may call. Anything else is refused before it reaches Thor.
-export const READ_TOOLS = new Set(['list_projects', 'describe_schema']);
+// query_graphql runs one Admin query; Thor itself rejects mutations and subscriptions there. mutate_graphql is never allowed.
+export const READ_TOOLS = new Set(['list_projects', 'describe_schema', 'query_graphql']);
 
 // Opens an MCP session and runs reads: the tool names, then each allowed call. Returns plain results, never the token.
 export async function thorRead(fetchImpl, token, calls = []) {

@@ -102,7 +102,7 @@ describe('full connect', () => {
     expect(r.status).toBe(200);
     expect(calls).toHaveLength(1);
     expect(calls[0].u).toBe(THOR_TOKEN);
-    expect(calls[0].init.redirect).toBe('error');
+    expect(calls[0].init.redirect).toBe('manual');
     const sent = new URLSearchParams(calls[0].init.body);
     expect(sent.get('grant_type')).toBe('authorization_code');
     expect(sent.get('code')).toBe('thorcode');
