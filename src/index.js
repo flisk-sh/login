@@ -4,6 +4,18 @@ import { withSecurityHeaders } from './security-headers.js';
 
 const enc = new TextEncoder();
 const COOKIE = 'login_state';
+// Thor's OAuth client (public, PKCE, no secret). client_id is this document's own URL, so no registration is needed.
+// Redirect target is added with the connect flow; until then nothing can complete a sign-in with it.
+export const THOR_CLIENT = {
+  client_id: 'https://login.flisk.si/oauth/thor-client.json',
+  client_name: 'Flisk Login',
+  client_uri: 'https://login.flisk.si',
+  redirect_uris: ['https://login.flisk.si/oauth/thor/callback'],
+  grant_types: ['authorization_code', 'refresh_token'],
+  response_types: ['code'],
+  token_endpoint_auth_method: 'none',
+  scope: 'openid email profile offline_access',
+};
 const ok = (body, status = 200, type = 'text/html; charset=utf-8', cache = 'no-store') => new Response(body, { status, headers: { 'content-type': type, 'cache-control': cache, 'x-robots-tag': 'noindex' } });
 // The tab icon travels inline so the Worker needs no static assets; /favicon.ico answers with the same drawing for the
 // browsers and crawlers that ask for it by name.
@@ -70,6 +82,12 @@ export async function handle(req, env, deps = {}) {
 - [Learn](https://learn.flisk.si/)
 `;
     return ok(content, 200, "text/plain", "public, max-age=3600");
+  }
+
+  // The OAuth client metadata document for Thor (its client_id IS this URL). Public data only: no secret, no keys.
+  if (url.pathname === '/oauth/thor-client.json') {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method Not Allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
+    return ok(JSON.stringify(THOR_CLIENT), 200, 'application/json; charset=utf-8', 'public, max-age=3600');
   }
 
   if (url.pathname === '/favicon.ico') return ok(ICON_SVG, 200, 'image/svg+xml', 'public, max-age=86400');
