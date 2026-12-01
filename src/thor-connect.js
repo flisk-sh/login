@@ -6,6 +6,10 @@
 export const THOR_AUTHORIZE = 'https://auth.thorcommerce.io/oauth2/authorize';
 export const THOR_TOKEN = 'https://auth.thorcommerce.io/oauth2/token';
 export const THOR_SCOPE = 'openid email profile offline_access';
+// Thor's MCP server (Admin reads). Asked for as the token's resource (RFC 8707), so the token is valid there.
+export const THOR_RESOURCE = 'https://mcp.thorcommerce.io/mcp';
+// A grant lives this long; the access token inside it is refreshed with its refresh token when it runs out.
+export const GRANT_SECONDS = 90 * 24 * 3600;
 const PENDING_SECONDS = 600;
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -28,6 +32,7 @@ export function authorizeUrl({ clientId, redirectUri, state, challenge }) {
   u.searchParams.set('state', state);
   u.searchParams.set('code_challenge', challenge);
   u.searchParams.set('code_challenge_method', 'S256');
+  u.searchParams.set('resource', THOR_RESOURCE);
   return u.href;
 }
 
@@ -59,10 +64,60 @@ export async function openThor(secret, sealed, now = Date.now()) {
 
 // Swaps the authorization code for Thor's tokens. Public client: no secret is sent, only the PKCE verifier.
 export async function exchangeCode({ fetchImpl, clientId, redirectUri, code, verifier }) {
-  const body = new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: redirectUri, client_id: clientId, code_verifier: verifier });
+  const body = new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: redirectUri, client_id: clientId, code_verifier: verifier, resource: THOR_RESOURCE });
+  return tokenCall(fetchImpl, body);
+}
+
+// Swaps a refresh token for a fresh access token (Thor may rotate the refresh token too).
+export async function refreshTokens({ fetchImpl, clientId, refresh }) {
+  if (!refresh) return null;
+  return tokenCall(fetchImpl, new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refresh, client_id: clientId, resource: THOR_RESOURCE }));
+}
+
+async function tokenCall(fetchImpl, body) {
   const r = await fetchImpl(THOR_TOKEN, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }, body, redirect: 'error' }).catch(() => null);
   if (!r || !r.ok) return null;
   const t = await r.json().catch(() => null);
   if (typeof t?.access_token !== 'string' || !t.access_token) return null;
   return { access_token: t.access_token, refresh_token: typeof t.refresh_token === 'string' ? t.refresh_token : '', expires_in: Number.isSafeInteger(t.expires_in) && t.expires_in > 0 ? t.expires_in : 3600 };
+}
+
+// One JSON-RPC call to Thor's MCP server. It may answer as JSON or as a server-sent event stream.
+async function mcpCall(fetchImpl, token, session, id, method, params) {
+  const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-06-18' };
+  if (session) headers['mcp-session-id'] = session;
+  const r = await fetchImpl(THOR_RESOURCE, { method: 'POST', headers, body: JSON.stringify(id == null ? { jsonrpc: '2.0', method, params } : { jsonrpc: '2.0', id, method, params }), redirect: 'error' });
+  const next = r.headers.get('mcp-session-id') || session;
+  if (id == null || r.status >= 400) return { status: r.status, session: next };
+  const text = await r.text();
+  let msg = null;
+  if ((r.headers.get('content-type') || '').includes('text/event-stream')) {
+    for (const line of text.split('\n')) {
+      if (!line.startsWith('data:')) continue;
+      const m = JSON.parse(line.slice(5).trim());
+      if (m.id === id) msg = m;
+    }
+  } else msg = text ? JSON.parse(text) : null;
+  return { status: r.status, session: next, msg };
+}
+
+// The read-only tools chat may call. Anything else is refused before it reaches Thor.
+export const READ_TOOLS = new Set(['list_projects', 'describe_schema']);
+
+// Opens an MCP session and runs reads: the tool names, then each allowed call. Returns plain results, never the token.
+export async function thorRead(fetchImpl, token, calls = []) {
+  let id = 0;
+  const init = await mcpCall(fetchImpl, token, null, ++id, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'flisk-login', version: '1' } });
+  if (init.status === 401) return { status: 401 };
+  if (init.status >= 400 || !init.msg?.result) return { status: 502, error: `Thor MCP answered ${init.status}` };
+  await mcpCall(fetchImpl, token, init.session, null, 'notifications/initialized', {});
+  const list = await mcpCall(fetchImpl, token, init.session, ++id, 'tools/list', {});
+  const tools = (list.msg?.result?.tools || []).map((t) => ({ name: t.name, description: String(t.description || '').slice(0, 300), input: t.inputSchema }));
+  const results = [];
+  for (const c of calls) {
+    if (!READ_TOOLS.has(c?.name)) { results.push({ name: c?.name, error: 'not an allowed read' }); continue; }
+    const r = await mcpCall(fetchImpl, token, init.session, ++id, 'tools/call', { name: c.name, arguments: c.arguments || {} });
+    results.push({ name: c.name, result: r.msg?.result ?? null, error: r.msg?.error?.message });
+  }
+  return { status: 200, tools, results };
 }

@@ -10,6 +10,8 @@ compatibility_date = "2026-11-01"
 PUBLIC_ORIGIN = "https://login.flisk.si"
 # The public half of SIGNING_KEY (raw, base64url). Sites check tokens with it; it is not secret.
 PUBLIC_KEY = "g_3cGlqaMDf4mM4Bgfv8EO6js7yW_bcSW7cOUpSwLc0"
+# Connect a Thor store from chat (/start?connect=thor, /oauth/thor/callback, /thor/read).
+THOR_CONNECT = "1"
 
 [[routes]]
 pattern = "login.flisk.si"

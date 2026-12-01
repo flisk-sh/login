@@ -1,7 +1,7 @@
 import { signToken } from './token.js';
 import { allowedRead, openGrant, sealGrant, SCOPES } from './grant.js';
 import { withSecurityHeaders } from './security-headers.js';
-import { authorizeUrl, exchangeCode, openThor, pkce, sealThor } from './thor-connect.js';
+import { GRANT_SECONDS, authorizeUrl, exchangeCode, openThor, pkce, refreshTokens, sealThor, thorRead } from './thor-connect.js';
 const THOR_REDIRECT = 'https://login.flisk.si/oauth/thor/callback';
 const THOR_COOKIE = 'login_thor';
 
@@ -110,7 +110,8 @@ export async function handle(req, env, deps = {}) {
     if (!tok) return fail('Thor did not accept the sign-in');
     // The site gets a login token for who connected, plus Thor's tokens sealed under the Thor key. Neither is in a URL.
     const token = await signToken(env.SIGNING_KEY || '', { login: pending.l, id: pending.i, aud: back.origin }, now);
-    const grant = await sealThor(env.STATE_SECRET || '', { t: tok.access_token, r: tok.refresh_token, l: pending.l, i: pending.i }, now, tok.expires_in);
+    // The grant outlives the access token (x is when that token runs out); /thor/read refreshes it.
+    const grant = await sealThor(env.STATE_SECRET || '', { t: tok.access_token, r: tok.refresh_token, x: Math.floor(now / 1000) + tok.expires_in, l: pending.l, i: pending.i }, now, GRANT_SECONDS);
     const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
     return new Response(`${PAGE}<title>Connecting Thor</title><body onload="document.forms[0].submit()"><form method="post" action="${esc(back.href)}"><input type="hidden" name="flisk_token" value="${esc(token)}"><input type="hidden" name="flisk_thor_grant" value="${esc(grant)}"><noscript><button>Continue</button></noscript></form></body>`, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'set-cookie': thorCookie('', 0), 'x-robots-tag': 'noindex' } });
   }
@@ -172,6 +173,33 @@ export async function handle(req, env, deps = {}) {
     const to = new URL(back.href);
     to.searchParams.set('flisk_token', token);
     return new Response(null, { status: 302, headers: { location: to.href, 'set-cookie': stateCookie('', 0), 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
+  }
+
+  // Thor Admin reads for the site holding a Thor grant (chat). Server-to-server only, read-only tools only.
+  // Body: {"calls": [{"name": "list_projects", "arguments": {}}]}. Answers the tool names, the results and, when the
+  // access token was refreshed, a new grant to store in place of the old one.
+  if (url.pathname === '/thor/read') {
+    if (env.THOR_CONNECT !== '1') return ok('not found', 404, 'text/plain');
+    if (req.method !== 'POST') return ok('Method Not Allowed', 405, 'text/plain');
+    if (req.headers.get('origin')) return ok('this is for servers, not browsers', 403, 'text/plain');
+    const sealed = /^Bearer (t1\.\S+)$/.exec(req.headers.get('authorization') || '')?.[1] || '';
+    let g = await openThor(env.STATE_SECRET || '', sealed, now);
+    if (!g?.t) return ok('the Thor grant is missing or expired; connect again', 401, 'text/plain');
+    const body = await req.json().catch(() => ({}));
+    const calls = Array.isArray(body?.calls) ? body.calls.slice(0, 5) : [];
+    let fresh = null;
+    const renew = async () => {
+      const tok = await refreshTokens({ fetchImpl, clientId: THOR_CLIENT.client_id, refresh: g.r });
+      if (!tok) return false;
+      g = { ...g, t: tok.access_token, r: tok.refresh_token || g.r, x: Math.floor(now / 1000) + tok.expires_in };
+      fresh = await sealThor(env.STATE_SECRET || '', { t: g.t, r: g.r, x: g.x, l: g.l, i: g.i }, now, GRANT_SECONDS);
+      return true;
+    };
+    if (g.x && g.x * 1000 <= now + 60000 && !(await renew())) return ok('Thor did not renew the grant; connect again', 401, 'text/plain');
+    let out = await thorRead(fetchImpl, g.t, calls).catch((e) => ({ status: 502, error: String(e?.message || e).slice(0, 200) }));
+    if (out.status === 401 && !fresh && (await renew())) out = await thorRead(fetchImpl, g.t, calls).catch(() => ({ status: 502 }));
+    if (out.status === 401) return ok('Thor refused the grant; connect again', 401, 'text/plain');
+    return new Response(JSON.stringify({ ...out, grant: fresh }), { status: out.status === 200 ? 200 : 502, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
   }
 
   if (url.pathname.startsWith('/github/')) {
