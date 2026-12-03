@@ -145,8 +145,12 @@ export async function handle(req, env, deps = {}) {
     const code = url.searchParams.get('code');
     if (!back || !code || url.searchParams.get('state') !== state) return fail('the sign-in did not match');
     if (!env.SIGNING_KEY) return fail('login is not set up yet');
-    const tok = await fetchImpl('https://github.com/login/oauth/access_token', { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify({ client_id: env.GITHUB_CLIENT_ID, client_secret: env.GITHUB_CLIENT_SECRET, code }) }).then((r) => r.json()).catch(() => null);
-    if (!tok?.access_token) return fail('GitHub did not accept the code');
+    let why = '';
+    const tok = await fetchImpl('https://github.com/login/oauth/access_token', { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json', 'user-agent': 'flisk-login' }, body: JSON.stringify({ client_id: env.GITHUB_CLIENT_ID, client_secret: env.GITHUB_CLIENT_SECRET, code }) })
+      .then(async (r) => { const t = await r.text(); try { return JSON.parse(t); } catch { why = `http ${r.status}, not json`; return null; } })
+      .catch((e) => { why = `fetch failed: ${e?.message || e}`; return null; });
+    // Logged so `wrangler tail` shows why GitHub refused. Only GitHub's error code: never the code, secret or token.
+    if (!tok?.access_token) { console.error('token_exchange_failed', why || String(tok?.error || 'no access_token')); return fail('GitHub did not accept the code'); }
     const gh = await fetchImpl('https://api.github.com/user', { headers: { authorization: `Bearer ${tok.access_token}`, 'user-agent': 'flisk-login', accept: 'application/vnd.github+json' } }).then((r) => r.json()).catch(() => null);
     // The GitHub token is never stored and never sent on: only the name leaves this Worker.
     const login = gh?.login;
