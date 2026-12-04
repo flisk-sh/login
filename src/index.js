@@ -125,8 +125,9 @@ export async function handle(req, env, deps = {}) {
     const connect = url.searchParams.get('connect');
     const thorOn = env.THOR_CONNECT === '1' && connect === 'thor';
     if (connect && connect !== 'github-read' && !thorOn) return fail('that connect option is not known');
+    const post = url.searchParams.get('post') === '1';
     const state = rand();
-    const body = `${state}.${thorOn ? 't' : connect ? 'c' : 'n'}.${encodeURIComponent(back.href)}`;
+    const body = `${state}.${thorOn ? 't' : connect ? 'c' : post ? 'p' : 'n'}.${encodeURIComponent(back.href)}`;
     const g = new URL('https://github.com/login/oauth/authorize');
     g.searchParams.set('client_id', env.GITHUB_CLIENT_ID);
     g.searchParams.set('redirect_uri', `${env.PUBLIC_ORIGIN}/callback`);
@@ -168,11 +169,12 @@ export async function handle(req, env, deps = {}) {
       return new Response(null, { status: 302, headers: h });
     }
     const token = await signToken(env.SIGNING_KEY, { login, id: gh.id, aud: back.origin }, now);
-    if (flag === 'c') {
-      // Connect: the grant goes in a POST body so it never sits in a URL, a log or the history. The page posts at once.
-      const grant = await sealGrant(env.STATE_SECRET, { token: tok.access_token, login }, now);
+    if (flag === 'c' || flag === 'p') {
+      // Connect or opt-in POST (post=1): the token goes in a POST body so it never sits in a URL, a log or the history.
+      // Only connect carries a grant; plain POST sign-in sends the Flisk token alone.
+      const grant = flag === 'c' ? await sealGrant(env.STATE_SECRET, { token: tok.access_token, login }, now) : '';
       const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-      return new Response(`${PAGE}<title>Signing in</title><body onload="document.forms[0].submit()"><form method="post" action="${esc(back.href)}"><input type="hidden" name="flisk_token" value="${esc(token)}"><input type="hidden" name="flisk_grant" value="${esc(grant)}"><noscript><button>Continue</button></noscript></form></body>`, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'set-cookie': stateCookie('', 0), 'x-robots-tag': 'noindex' } });
+      return new Response(`${PAGE}<title>Signing in</title><body onload="document.forms[0].submit()"><form method="post" action="${esc(back.href)}"><input type="hidden" name="flisk_token" value="${esc(token)}">${grant ? `<input type="hidden" name="flisk_grant" value="${esc(grant)}">` : ''}<noscript><button>Continue</button></noscript></form></body>`, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'set-cookie': stateCookie('', 0), 'x-robots-tag': 'noindex' } });
     }
     const to = new URL(back.href);
     to.searchParams.set('flisk_token', token);
