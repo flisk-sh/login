@@ -9,6 +9,7 @@ Secrets: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `SIGNING_KEY`, `STATE_SECRE
 1. A site sends the visitor to `https://login.flisk.si/start?return=<its page>`. The page must be `https` on a `flisk.si` host (not `pages.flisk.si`) or `flisk.sh`.
 2. The visitor signs in with GitHub.
 3. `login` sends them back to the page with `?flisk_token=...`: a 60-second Ed25519-signed token with `{ login, id, aud, iat, exp }`. `aud` is the site's origin, so a token made for one site is refused by another.
+   Opt in with `&post=1` on `/start` and the token arrives in a POST form body (field `flisk_token`) instead of the URL, so it never sits in a log or the history. The return page must accept a POST. Without `post=1` nothing changes.
 4. The site checks it with the public key (`GET https://login.flisk.si/key`, cacheable) and never holds a secret. See `verifyToken` in `src/token.js`.
 
 Plain sign-in throws the GitHub token away at once. Only the name leaves this Worker.

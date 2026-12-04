@@ -96,6 +96,24 @@ describe('sign-in flow', () => {
     expect(await verifyToken(token, keys.publicKey, 'https://grow.flisk.si')).toEqual({ login: 'odykyi', id: 4242 });
     expect(await verifyToken(token, keys.publicKey, 'https://chat.flisk.si')).toBeNull();
   });
+  test('post=1 hands the token over in a POST form, never in the URL, and sends no grant', async () => {
+    const s = await get('/start?post=1&return=' + encodeURIComponent('https://code.flisk.si/'));
+    const state = new URL(s.headers.get('location')).searchParams.get('state');
+    const r = await get(`/callback?code=c&state=${state}`, env, { fetch: github('odykyi') }, s.headers.get('set-cookie').split(';')[0]);
+    expect(r.status).toBe(200);
+    expect(r.headers.get('location')).toBeNull();
+    const html = await r.text();
+    expect(html).toContain('method="post" action="https://code.flisk.si/"');
+    expect(html).not.toContain('flisk_grant');
+    expect(html).not.toContain('gho_SECRET');
+    const token = /name="flisk_token" value="([^"]+)"/.exec(html)[1];
+    expect(await verifyToken(token, keys.publicKey, 'https://code.flisk.si')).toEqual({ login: 'odykyi', id: 4242 });
+  });
+  test('without post=1 the sign-in is still a 302 with the token in the query', async () => {
+    const r = await signIn('https://code.flisk.si/');
+    expect(r.status).toBe(302);
+    expect(new URL(r.headers.get('location')).searchParams.has('flisk_token')).toBe(true);
+  });
   test('the GitHub token never leaves the Worker', async () => {
     const r = await signIn('https://grow.flisk.si/auth/done');
     expect(r.headers.get('location')).not.toContain('gho_SECRET');
