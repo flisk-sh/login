@@ -147,6 +147,19 @@ describe('sign-in flow', () => {
     const token = /name="flisk_token" value="([^"]+)"/.exec(html)[1];
     expect(await verifyToken(token, keys.publicKey, 'https://code.flisk.si')).toEqual({ login: 'odykyi', id: 4242 });
   });
+  test('login only signs in: it asks GitHub for no scope, and connects no other service', async () => {
+    const back = encodeURIComponent('https://chat.flisk.si/x');
+    expect(new URL((await get(`/start?return=${back}`)).headers.get('location')).searchParams.has('scope')).toBe(false);
+    for (const connect of ['thor', 'github-read', 'commerce-storefront', '']) {
+      const r = await get(`/start?connect=${connect}&return=${back}`, { ...env, THOR_CONNECT: '1' });
+      expect(r.status).toBe(400);
+      expect(r.headers.get('set-cookie')).toBeNull();
+    }
+    const calls = [];
+    const post = (path) => handle(new Request(`https://login.flisk.si${path}`, { method: 'POST', body: '{}' }), env, { fetch: github('ana', calls) });
+    for (const r of [await post('/thor/read'), await get('/github/user', env, { fetch: github('ana', calls) }), await get('/oauth/thor/callback?code=c'), await get('/oauth/thor-client.json')]) expect(r.status).toBe(404);
+    expect(calls).toEqual([]);
+  });
   test('without post=1 the sign-in is still a 302 with the token in the query', async () => {
     const r = await signIn('https://code.flisk.si/');
     expect(r.status).toBe(302);

@@ -1,19 +1,18 @@
 # Privacy
 
-<!-- gel:privacy facts=9f6bf184 -->
+<!-- gel:privacy facts=0a323f51 -->
 
-This page says what this app stores and who it talks to. GEL wrote it from what the code does, so it only lists what the code shows.
+This page says what this app stores and who it talks to. GEL wrote it from what the code does, so it only lists what the code shows. Where GEL could not read a fact, the page says so.
 
 ## What is stored
 
-Not found in the code.
+GEL found no database tables, bindings or browser storage keys in the code it can read (SQL files, `CREATE TABLE` statements, `wrangler` bindings, `localStorage`, `sessionStorage` and IndexedDB calls). This does not mean nothing is stored: what the app keeps is unread.
 
 ## Cookies
 
-The app sets these cookies:
+The app sets this cookie:
 
 - `login_state`: kept for 600 seconds
-- `login_thor`: kept for 600 seconds
 
 ## Other services
 
@@ -27,7 +26,7 @@ Sign-in goes through login.flisk.si (GitHub).
 
 ## What is public
 
-Not found in the code.
+GEL found nothing here in the code it can read.
 
 ## Contact
 
