@@ -1,6 +1,6 @@
 # Privacy
 
-<!-- gel:privacy facts=f2b390c9 -->
+<!-- gel:privacy facts=9f6bf184 -->
 
 This page says what this app stores and who it talks to. GEL wrote it from what the code does, so it only lists what the code shows.
 
@@ -10,7 +10,10 @@ Not found in the code.
 
 ## Cookies
 
-The app sets these cookies: `flisk_grant`, `flisk_thor_grant`, `flisk_token`, `login_state`, `login_thor`.
+The app sets these cookies:
+
+- `login_state`: kept for 600 seconds
+- `login_thor`: kept for 600 seconds
 
 ## Other services
 
@@ -30,4 +33,4 @@ Not found in the code.
 
 Questions or a request to remove your data: open an issue at https://github.com/flisk-sh/login/issues.
 
-Last generated: 2026-12-20
+Last generated: 2026-12-22
