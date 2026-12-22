@@ -126,7 +126,7 @@ describe('sign-in flow', () => {
     const createdAt = async (site) => {
       const s = await get('/start?return=' + encodeURIComponent(`${site}/auth`), e);
       const state = new URL(s.headers.get('location')).searchParams.get('state');
-      const user = async (url, init) => (String(url).includes('api.github.com') ? Response.json({ login: 'ana', id: 7, created_at: '2020-01-02T03:04:05Z' }) : github('ana')(url, init));
+      const user = async (url, init) => (new URL(url).hostname === 'api.github.com' ? Response.json({ login: 'ana', id: 7, created_at: '2020-01-02T03:04:05Z' }) : github('ana')(url, init));
       const r = await get(`/callback?code=c&state=${state}`, e, { fetch: user }, s.headers.get('set-cookie').split(';')[0]);
       const token = new URL(r.headers.get('location')).searchParams.get('flisk_token');
       return JSON.parse(atob(token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/'))).created_at;
