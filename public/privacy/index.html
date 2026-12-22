@@ -1,11 +1,10 @@
 <!doctype html>
-<!-- gel:privacy-page source=830a72c0 -->
+<!-- gel:privacy-page source=926d1208 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy</title>
-<meta name="description" content="What this site stores, which services it uses and how to ask for removal.">
 <style>
 :root{color-scheme:light dark;--bg:#fff;--fg:#1a1a1a;--mute:#5c5c5c;--line:#d9d9d9;--link:#0b57d0}
 @media (prefers-color-scheme:dark){:root{--bg:#111;--fg:#ececec;--mute:#a0a0a0;--line:#333;--link:#8ab4f8}}
@@ -19,22 +18,21 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:.9rem}
 <body>
 <main>
 <h1>Privacy</h1>
-<p>This page says what this app stores and who it talks to. GEL wrote it from what the code does, so it only lists what the code shows. Where GEL could not read a fact, the page says so.</p>
+<p>What <code>login.flisk.si</code> keeps about you, written from the code. What is the same on every Flisk site is on the <a href="https://flisk.si/privacy/">shared privacy page</a>.</p>
 <h2>What is stored</h2>
-<p>GEL found no database tables, bindings or browser storage keys in the code it can read (SQL files, <code>CREATE TABLE</code> statements, <code>wrangler</code> bindings, <code>localStorage</code>, <code>sessionStorage</code> and IndexedDB calls). This does not mean nothing is stored: what the app keeps is unread.</p>
+<p>When you sign in with GitHub, Flisk Login keeps one user for you in its database (Cloudflare D1, in the EU):</p>
+<ul><li>a random Flisk user id, for example <code>usr_</code> and 32 characters</li><li>your GitHub name and your GitHub account number</li><li>when your user was made, and the day you last signed in</li></ul>
+<p>It stores no email address, no GitHub token and no IP address. We need these rows to know that it is you when you come back.</p>
+<p><strong>How long:</strong> until you delete your data, or until you have not signed in for 24 months. We have no email address of yours, so we cannot warn you before that.</p>
+<p>When you delete your data, your GitHub number and a used one-time code stay for an hour or until the next sign-in of anybody after that. They stop a mistake from deleting many people at once.</p>
+<h2>Get a copy, or delete it</h2>
+<p>On <a href="https://account.flisk.si/your-data">account.flisk.si/your-data</a>. Until Flisk Login is listed there, write to <a href="mailto:hello@flisk.sh">hello@flisk.sh</a>. Copies in Cloudflare's backups cannot be deleted one by one. They expire by themselves within 30 days.</p>
 <h2>Cookies</h2>
-<p>The app sets this cookie:</p>
-<ul><li><code>login_state</code>: kept for 600 seconds</li></ul>
-<h2>Other services</h2>
-<p>The code calls or loads these hosts:</p>
-<ul><li>flisk.sh (a script: flisk.sh/a.js)</li></ul>
-<h2>Signing in</h2>
-<p>Sign-in goes through login.flisk.si (GitHub).</p>
-<h2>What is public</h2>
-<p>GEL found nothing here in the code it can read.</p>
+<ul><li><code>login_state</code>: protects a sign-in while it is running, 600 seconds.</li></ul>
+<h2>Who else sees something</h2>
+<ul><li>GitHub signs you in. We ask it for no permission beyond who you are, and throw its token away at once.</li><li>Cloudflare runs this service and its database.</li><li>The site you came from gets your GitHub name and number, in a signed note that is valid for 60 seconds and for that site only.</li><li>Visits are counted without cookies by Flisk Analytics (<code>flisk.sh/a.js</code>), as the shared page says.</li></ul>
 <h2>Contact</h2>
-<p>Questions or a request to remove your data: open an issue at <a href="https://github.com/flisk-sh/login/issues">https://github.com/flisk-sh/login/issues</a>.</p>
-<p>Last generated: 2026-12-22</p>
+<p><a href="mailto:hello@flisk.sh">hello@flisk.sh</a></p>
 <p>The same notice for every Flisk product, and the terms: <a href="https://flisk.si/privacy/">flisk.si/privacy</a>, <a href="https://flisk.si/terms/">flisk.si/terms</a>.</p>
 </main>
 <footer><a href="/privacy">Privacy</a> · <a href="https://flisk.si/terms/">Terms</a></footer>
