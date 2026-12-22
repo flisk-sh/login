@@ -6,6 +6,10 @@ name = "flisk-login"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 
+# Static files are answered by Cloudflare itself and do not count as Worker requests.
+[assets]
+directory = "./public"
+
 [vars]
 PUBLIC_ORIGIN = "https://login.flisk.si"
 # The public half of SIGNING_KEY (raw, base64url). Sites check tokens with it; it is not secret.
