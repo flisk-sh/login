@@ -7,6 +7,7 @@ const THOR_COOKIE = 'login_thor';
 
 const enc = new TextEncoder();
 const COOKIE = 'login_state';
+const GITHUB_NAME = /^[A-Za-z0-9-]{1,39}$/;
 // Thor's OAuth client (public, PKCE, no secret). client_id is this document's own URL, so no registration is needed.
 // Redirect target is added with the connect flow; until then nothing can complete a sign-in with it.
 export const THOR_CLIENT = {
@@ -125,6 +126,12 @@ export async function handle(req, env, deps = {}) {
     const connect = url.searchParams.get('connect');
     const thorOn = env.THOR_CONNECT === '1' && connect === 'thor';
     if (connect && connect !== 'github-read' && !thorOn) return fail('that connect option is not known');
+    // Switching accounts (flisk-sh/connectors ADR 0133). GitHub shows its own account picker, or suggests one account. Both only
+    // help the person choose: who they are still comes from GitHub's answer alone.
+    const prompt = url.searchParams.get('prompt');
+    if (prompt && prompt !== 'select_account') return fail('that prompt option is not known');
+    const hint = url.searchParams.get('login_hint');
+    if (hint && !GITHUB_NAME.test(hint)) return fail('that is not a GitHub name');
     const post = url.searchParams.get('post') === '1';
     const state = rand();
     const body = `${state}.${thorOn ? 't' : connect ? 'c' : post ? 'p' : 'n'}.${encodeURIComponent(back.href)}`;
@@ -133,6 +140,8 @@ export async function handle(req, env, deps = {}) {
     g.searchParams.set('redirect_uri', `${env.PUBLIC_ORIGIN}/callback`);
     g.searchParams.set('state', state);
     if (connect && !thorOn) g.searchParams.set('scope', SCOPES);
+    if (prompt) g.searchParams.set('prompt', prompt);
+    if (hint) g.searchParams.set('login', hint);
     return new Response(null, { status: 302, headers: { location: g.href, 'set-cookie': stateCookie(`${body}.${await hmac(env.STATE_SECRET, body)}`, 600), 'cache-control': 'no-store' } });
   }
 
@@ -155,7 +164,7 @@ export async function handle(req, env, deps = {}) {
     const gh = await fetchImpl('https://api.github.com/user', { headers: { authorization: `Bearer ${tok.access_token}`, 'user-agent': 'flisk-login', accept: 'application/vnd.github+json' } }).then((r) => r.json()).catch(() => null);
     // The GitHub token is never stored and never sent on: only the name leaves this Worker.
     const login = gh?.login;
-    if (!Number.isSafeInteger(gh?.id) || typeof login !== 'string' || !/^[A-Za-z0-9-]{1,39}$/.test(login)) return fail('GitHub did not say who you are');
+    if (!Number.isSafeInteger(gh?.id) || typeof login !== 'string' || !GITHUB_NAME.test(login)) return fail('GitHub did not say who you are');
     if (flag === 't') {
       // Thor connect: the GitHub identity was only needed to know who is connecting. Send the visitor to Thor with PKCE; the
       // GitHub token is dropped here and never stored. The pending state (verifier, owner, return page) is sealed in a cookie.
