@@ -1,5 +1,6 @@
 import { signToken } from './token.js';
 import { allowedRead, openGrant, sealGrant, SCOPES } from './grant.js';
+import { ICON_SVG } from './icon.js';
 import { withSecurityHeaders } from './security-headers.js';
 import { GRANT_SECONDS, THOR, authorizeUrl, exchangeCode, openThor, pkce, refreshTokens, sealThor, thorRead } from './thor-connect.js';
 const THOR_REDIRECT = THOR.oauth.redirect;
@@ -23,8 +24,7 @@ export const THOR_CLIENT = {
 const ok = (body, status = 200, type = 'text/html; charset=utf-8', cache = 'no-store') => new Response(body, { status, headers: { 'content-type': type, 'cache-control': cache, 'x-robots-tag': 'noindex' } });
 // The tab icon travels inline so the Worker needs no static assets; /favicon.ico answers with the same drawing for the
 // browsers and crawlers that ask for it by name.
-const ICON_SVG = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='#0b0b0d'/><path d='M12 8H8v16h4M14 16h10m-4-4 4 4-4 4' fill='none' stroke='#22c55e' stroke-width='3.5'/></svg>";
-const ICON = `data:image/svg+xml,${ICON_SVG.replace(/</g, '%3C').replace(/>/g, '%3E').replace(/#/g, '%23')}`;
+const ICON = `data:image/svg+xml,${ICON_SVG.replace(/</g, '%3C').replace(/>/g, '%3E').replace(/#/g, '%23').replace(/"/g, '%22')}`;
 // The sign-in pages carry redirects and state, so they are never stored; /key is a public value that only changes when the
 // signing key is rotated, so a site may reuse it for a few minutes instead of asking the Worker on every check.
 const PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Flisk Account: one account for every Flisk site. Sign in with GitHub and return with a token scoped only to that site."><link rel="icon" href="${ICON}"><script defer data-domain="login.flisk.si" src="https://flisk.sh/a.js"></script>`;
