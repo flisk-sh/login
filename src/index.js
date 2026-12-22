@@ -177,7 +177,7 @@ export async function handle(req, env, deps = {}) {
       h.append('set-cookie', thorCookie(pending, 600));
       return new Response(null, { status: 302, headers: h });
     }
-    const token = await signToken(env.SIGNING_KEY, { login, id: gh.id, aud: back.origin }, now);
+    const token = await signToken(env.SIGNING_KEY, { login, id: gh.id, aud: back.origin, created_at: back.hostname.endsWith('.flisk.si') && typeof gh.created_at === 'string' ? gh.created_at : undefined }, now);
     if (flag === 'c' || flag === 'p') {
       // Connect or opt-in POST (post=1): the token goes in a POST body so it never sits in a URL, a log or the history.
       // Only connect carries a grant; plain POST sign-in sends the Flisk token alone.
