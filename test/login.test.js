@@ -121,6 +121,19 @@ describe('sign-in flow', () => {
     expect(await verifyToken(token, keys.publicKey, 'https://grow.flisk.si')).toEqual({ login: 'odykyi', id: 4242 });
     expect(await verifyToken(token, keys.publicKey, 'https://chat.flisk.si')).toBeNull();
   });
+  test('only a Flisk site hears when GitHub made the account', async () => {
+    const e = { ...env, CLIENT_ORIGINS: 'https://app.acme.com' };
+    const createdAt = async (site) => {
+      const s = await get('/start?return=' + encodeURIComponent(`${site}/auth`), e);
+      const state = new URL(s.headers.get('location')).searchParams.get('state');
+      const user = async (url, init) => (String(url).includes('api.github.com') ? Response.json({ login: 'ana', id: 7, created_at: '2020-01-02T03:04:05Z' }) : github('ana')(url, init));
+      const r = await get(`/callback?code=c&state=${state}`, e, { fetch: user }, s.headers.get('set-cookie').split(';')[0]);
+      const token = new URL(r.headers.get('location')).searchParams.get('flisk_token');
+      return JSON.parse(atob(token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/'))).created_at;
+    };
+    expect(await createdAt('https://host.flisk.si')).toBe('2020-01-02T03:04:05Z');
+    expect(await createdAt('https://app.acme.com')).toBeUndefined();
+  });
   test('post=1 hands the token over in a POST form, never in the URL, and sends no grant', async () => {
     const s = await get('/start?post=1&return=' + encodeURIComponent('https://code.flisk.si/'));
     const state = new URL(s.headers.get('location')).searchParams.get('state');
