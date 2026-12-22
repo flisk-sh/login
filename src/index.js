@@ -1,4 +1,6 @@
+import { personRoutes } from './person.js';
 import { signToken } from './token.js';
+import { userAt } from './users.js';
 import { ICON_SVG } from './icon.js';
 import { withSecurityHeaders } from './security-headers.js';
 
@@ -45,6 +47,9 @@ export async function handle(req, env, deps = {}) {
   const now = deps.now ?? Date.now();
   const url = new URL(req.url);
 
+  const asked = await personRoutes(req, env, now);
+  if (asked) return asked;
+
   if (url.pathname === '/key') return ok(env.PUBLIC_KEY || '', 200, 'text/plain', 'public, max-age=300');
   if (url.pathname === '/') {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -62,7 +67,7 @@ export async function handle(req, env, deps = {}) {
   if (url.pathname === "/llms.txt") {
     const content = `# Flisk Login
 
-> Flisk Login signs people in to every Flisk site with GitHub. It stores nothing. A person's account page is https://account.flisk.si/.
+> Flisk Login signs people in to every Flisk site with GitHub. It keeps a user id, the GitHub name and number, and the day of the last sign-in; no email. A person's account page is https://account.flisk.si/.
 
 ## Main Website
 - [Flisk](https://flisk.sh/)
@@ -118,9 +123,12 @@ export async function handle(req, env, deps = {}) {
     // Logged so `wrangler tail` shows why GitHub refused. Only GitHub's error code: never the code, secret or token.
     if (!tok?.access_token) { console.error('token_exchange_failed', why || String(tok?.error || 'no access_token')); return fail('GitHub did not accept the code'); }
     const gh = await fetchImpl('https://api.github.com/user', { headers: { authorization: `Bearer ${tok.access_token}`, 'user-agent': 'flisk-login', accept: 'application/vnd.github+json' } }).then((r) => r.json()).catch(() => null);
-    // The GitHub token is never stored and never sent on: only the name leaves this Worker.
+    // The GitHub token is never stored and never sent on.
     const login = gh?.login;
     if (!Number.isSafeInteger(gh?.id) || typeof login !== 'string' || !GITHUB_NAME.test(login)) return fail('GitHub did not say who you are');
+    // Until a site uses the Flisk user id (ADR 0142, step 8) a sign-in does not need the database, so a failure is only logged.
+    const user = await userAt(env.DB, { provider: 'github', subject: String(gh.id), handle: login }, now).catch((e) => { console.error('user_not_saved', String(e?.message || e).slice(0, 200)); return null; });
+    if (user?.state === 'blocked') return fail('this account is blocked');
     const token = await signToken(env.SIGNING_KEY, { login, id: gh.id, aud: back.origin, created_at: back.hostname.endsWith('.flisk.si') && typeof gh.created_at === 'string' ? gh.created_at : undefined }, now);
     if (flag === 'p') {
       // Opt-in POST (post=1): the token goes in a POST body so it never sits in a URL, a log or the history.

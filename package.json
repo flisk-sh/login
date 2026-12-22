@@ -2,5 +2,13 @@
   "name": "flisk-login",
   "private": true,
   "type": "module",
-  "scripts": { "test": "bun test", "keys": "bun scripts/make-keys.mjs", "deploy": "bunx wrangler@4 deploy" }
+  "scripts": {
+    "test": "bun test",
+    "keys": "bun scripts/make-keys.mjs",
+    "deploy": "bunx wrangler@4 deploy",
+    "sync": "bun scripts/sync-service-jwt.mjs"
+  },
+  "dependencies": {
+    "jose": "6.3.1"
+  }
 }

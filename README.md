@@ -1,6 +1,6 @@
 # Flisk Login (`login`)
 
-`login.flisk.si`: proves who a person is, with GitHub, for every Flisk site. People pass through it for a moment; it stores nothing. Their account page is [`account.flisk.si`](https://github.com/flisk-sh/account). Words: [glossary](https://github.com/flisk-sh/connectors/blob/main/GLOSSARY.md). A site never has its own OAuth app or client secret.
+`login.flisk.si`: proves who a person is, with GitHub, for every Flisk site. People pass through it for a moment. It keeps one user for each person ([connectors ADR 0137](https://github.com/flisk-sh/connectors/blob/main/docs/adr/0137-a-flisk-user.md)): a random id, the GitHub name and number, and the day of the last sign-in. No email and no GitHub token; see [PRIVACY.md](PRIVACY.md). Their account page is [`account.flisk.si`](https://github.com/flisk-sh/account). Words: [glossary](https://github.com/flisk-sh/connectors/blob/main/GLOSSARY.md). A site never has its own OAuth app or client secret.
 
 Secrets: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `SIGNING_KEY`, `STATE_SECRET`. `bun run keys` makes `SIGNING_KEY` and the public key. Deploy by hand with `bun run deploy`. Tests: `bun test`.
 
@@ -21,7 +21,7 @@ Two optional parameters on `/start`, with their OpenID Connect names ([connector
 
 Neither is proof. Read who signed in from the token. Any other value answers 400.
 
-Sign-in asks GitHub for no scope and throws the GitHub token away at once. Only the name leaves this Worker.
+Sign-in asks GitHub for no scope and throws the GitHub token away at once.
 
 ## For other companies (Sign in with Flisk)
 
@@ -34,3 +34,9 @@ Not here. Login only says who a person is; [`connectors.flisk.si`](https://githu
 ## Files
 
 `src/index.js` routes (`/start`, `/callback`, `/key`), `src/token.js` identity tokens, `src/security-headers.js`, `test/`.
+
+## The database
+
+`schema.sql` has the tables, and every deploy applies it. A table with a user id must be in `PERSONAL_TABLES` (`src/users.js`): a deletion goes by that list, and a test fails when one is missing. `account.flisk.si` asks for a copy or a deletion at `/person-data` (connectors ADR 0136), with a key from flisk-sh/secrets.
+
+`src/person-data.js` comes from flisk-sh/gel and `src/service-jwt.js` from flisk-sh/connectors (`bun run sync`). Do not edit them here.

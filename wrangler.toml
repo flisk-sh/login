@@ -6,6 +6,11 @@ name = "flisk-login"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 
+# Who uses Flisk (schema.sql). No database_id: the deploy finds the database by its name, or creates it once, in the EU.
+[[d1_databases]]
+binding = "DB"
+database_name = "flisk-login"
+
 [vars]
 PUBLIC_ORIGIN = "https://login.flisk.si"
 # The public half of SIGNING_KEY (raw, base64url). Sites check tokens with it; it is not secret.
