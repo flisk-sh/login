@@ -27,7 +27,7 @@ const ICON_SVG = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><r
 const ICON = `data:image/svg+xml,${ICON_SVG.replace(/</g, '%3C').replace(/>/g, '%3E').replace(/#/g, '%23')}`;
 // The sign-in pages carry redirects and state, so they are never stored; /key is a public value that only changes when the
 // signing key is rotated, so a site may reuse it for a few minutes instead of asking the Worker on every check.
-const PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Flisk Account: one account for every Flisk site. Sign in with GitHub and return with a token scoped only to that site."><link rel="icon" href="${ICON}"><script defer data-domain="login.flisk.si" src="https://flisk.sh/a.js"></script>`;
+const PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Flisk Login signs you in to every Flisk site with GitHub, and sends you back. Your account page is account.flisk.si."><link rel="icon" href="${ICON}"><script defer data-domain="login.flisk.si" src="https://flisk.sh/a.js"></script>`;
 
 // Which pages may a visitor be sent back to: https on a flisk.si site, or the flisk.sh docs site itself (that one host only,
 // no other flisk.sh name; it gets its Premium trial key after sign-in). pages.flisk.si is left out on purpose, because
@@ -56,7 +56,7 @@ const thorCookieOf = (req) => new RegExp(`(?:^|;\\s*)${THOR_COOKIE}=([^;]+)`).ex
 const thorCookie = (value, age) => `${THOR_COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`;
 const stateCookie = (value, age) => `${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`;
 const rand = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
-const fail = (why) => ok(`${PAGE}<title>Flisk Account: sign-in failed</title><p>Sign-in did not work: ${why}. Go back to the site and try again.</p>`, 400);
+const fail = (why) => ok(`${PAGE}<title>Flisk Login: sign-in failed</title><p>Sign-in did not work: ${why}. Go back to the site and try again.</p>`, 400);
 
 export async function handle(req, env, deps = {}) {
   const fetchImpl = deps.fetch || fetch;
@@ -75,12 +75,12 @@ export async function handle(req, env, deps = {}) {
       });
     }
 
-    return ok(`${PAGE}<title>Flisk Account</title><h1>Flisk Account</h1><p>One account for every Flisk site. Open a Flisk site and press Sign in; you sign in here with GitHub.</p>`);
+    return ok(`${PAGE}<title>Flisk Login</title><h1>Flisk Login</h1><p>This page signs you in to Flisk sites with GitHub, and sends you back. There is nothing to do here: open a Flisk site and press Sign in.</p><p>To see your account and your connections, go to <a href="https://account.flisk.si/">account.flisk.si</a>.</p>`);
   }
   if (url.pathname === "/llms.txt") {
-    const content = `# Flisk Account
+    const content = `# Flisk Login
 
-> Flisk Account is one account for every Flisk service. You sign in with GitHub.
+> Flisk Login signs people in to every Flisk site with GitHub. It stores nothing. A person's account page is https://account.flisk.si/.
 
 ## Main Website
 - [Flisk](https://flisk.sh/)

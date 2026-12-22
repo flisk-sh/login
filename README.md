@@ -1,6 +1,6 @@
-# Flisk Account (`login`)
+# Flisk Login (`login`)
 
-`login.flisk.si`: Flisk Account: one account for every Flisk site, signed in with GitHub, and the place connections to other services are made. A site never has its own OAuth app or client secret.
+`login.flisk.si`: proves who a person is, with GitHub, for every Flisk site, and starts the connections to other services. People pass through it for a moment; it stores nothing. Their account page is [`account.flisk.si`](https://github.com/flisk-sh/account). Words: [glossary](https://github.com/flisk-sh/connectors/blob/main/GLOSSARY.md). A site never has its own OAuth app or client secret.
 
 Secrets: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `SIGNING_KEY`, `STATE_SECRET`. `bun run keys` makes `SIGNING_KEY` and the public key. Deploy by hand with `bun run deploy`. Tests: `bun test`.
 
