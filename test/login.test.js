@@ -52,6 +52,31 @@ describe('HTTP methods', () => {
 });
 
 
+describe('switching accounts (flisk-sh/connectors ADR 0133)', () => {
+  const start = (more) => get(`/start?return=${encodeURIComponent('https://platform.flisk.si/auth/done?s=1')}${more}`);
+  const sent = async (more) => new URL((await start(more)).headers.get('location')).searchParams;
+  test('a plain sign-in asks GitHub for neither', async () => {
+    const q = await sent('');
+    expect([q.has('prompt'), q.has('login')]).toEqual([false, false]);
+  });
+  test('the picker and the suggested name go to GitHub', async () => {
+    const q = await sent('&prompt=select_account&login_hint=ana-2');
+    expect([q.get('prompt'), q.get('login')]).toEqual(['select_account', 'ana-2']);
+  });
+  test.each(['&prompt=none', '&prompt=consent', '&login_hint=a%26scope%3Drepo', '&login_hint=a%20b', `&login_hint=${'a'.repeat(40)}`])('refuses %s', async (more) => {
+    const res = await start(more);
+    expect(res.status).toBe(400);
+    expect(res.headers.get('set-cookie')).toBeNull();
+  });
+  test('the suggested name is not who signed in: GitHub says that', async () => {
+    const s = await start('&login_hint=ana');
+    const state = new URL(s.headers.get('location')).searchParams.get('state');
+    const res = await get(`/callback?code=c&state=${state}`, env, { fetch: github('ben') }, s.headers.get('set-cookie').split(';')[0]);
+    const token = new URL(res.headers.get('location')).searchParams.get('flisk_token');
+    expect((await verifyToken(token, keys.publicKey, 'https://platform.flisk.si')).login).toBe('ben');
+  });
+});
+
 describe('registered client companies', () => {
   const e = { CLIENT_ORIGINS: 'https://app.acme.com, https://other.example' };
   test('a registered origin may be returned to', () => expect(allowedReturn('https://app.acme.com/auth?x=1', e)?.origin).toBe('https://app.acme.com'));

@@ -12,6 +12,15 @@ Secrets: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `SIGNING_KEY`, `STATE_SECRE
    Opt in with `&post=1` on `/start` and the token arrives in a POST form body (field `flisk_token`) instead of the URL, so it never sits in a log or the history. The return page must accept a POST. Without `post=1` nothing changes.
 4. The site checks it with the public key (`GET https://login.flisk.si/key`, cacheable) and never holds a secret. See `verifyToken` in `src/token.js`.
 
+### Switch accounts
+
+Two optional parameters on `/start`, with their OpenID Connect names ([connectors ADR 0133](https://github.com/flisk-sh/connectors/blob/main/docs/adr/0133-switch-accounts.md)):
+
+- `prompt=select_account`: GitHub always shows its account picker. Use it for a "Switch account" button.
+- `login_hint=<GitHub name>`: GitHub suggests that account. Send it together with the picker: alone, GitHub's main button still approves the account that is signed in.
+
+Neither is proof. Read who signed in from the token. Any other value answers 400.
+
 Plain sign-in throws the GitHub token away at once. Only the name leaves this Worker.
 
 ## For other companies (Sign in with Flisk)
