@@ -181,7 +181,7 @@ describe('sign-in flow', () => {
     }
   });
 
-  test("/llms.txt returns a cacheable plain-text description of Flisk Account", async () => {
+  test("/llms.txt returns a cacheable plain-text description of Flisk Login", async () => {
     const response = await get("/llms.txt");
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("text/plain");
@@ -193,7 +193,7 @@ describe('sign-in flow', () => {
       "https://chat.flisk.si/",
       "https://learn.flisk.si/",
     ]);
-    expect(body).toMatch(/^# Flisk Account\n\n> \S/);
+    expect(body).toMatch(/^# Flisk Login\n\n> \S/);
     const cache = response.headers.get("cache-control");
     expect(cache).toBeTruthy();
   });
@@ -207,7 +207,7 @@ describe('sign-in flow', () => {
       expect(description).toBeTruthy();
       expect(description[1].length).toBeGreaterThan(50);
       expect(description[1].length).toBeLessThan(160);
-      expect(description[1]).toContain('Flisk Account');
+      expect(description[1]).toContain('Flisk Login');
     }
   });
   test('the landing and error pages declare an icon, and /favicon.ico is not a 404', async () => {
