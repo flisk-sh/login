@@ -33,10 +33,10 @@ Not here. Login only says who a person is; [`connectors.flisk.si`](https://githu
 
 ## Files
 
-`src/index.js` routes (`/start`, `/callback`, `/key`), `src/token.js` identity tokens, `src/security-headers.js`, `test/`.
+`src/index.js` routes (`/start`, `/callback`, `/key`), `src/users.js` and `src/users-object.js` the users, `src/token.js` identity tokens, `src/security-headers.js`, `test/`.
 
 ## The database
 
-`schema.sql` has the tables, and every deploy applies it. A table with a user id must be in `PERSONAL_TABLES` (`src/users.js`): a deletion goes by that list, and a test fails when one is missing. `account.flisk.si` asks for a copy or a deletion at `/person-data` (connectors ADR 0136), with a key from flisk-sh/secrets.
+The users are in one Durable Object with its own SQLite, in the EU (connectors ADR 0144). `src/schema.js` has the tables, and the object runs it when it starts. A table with a user id must be in `PERSONAL_TABLES` (`src/users.js`): a deletion goes by that list, and a test fails when one is missing. `account.flisk.si` asks for a copy or a deletion at `/person-data` (connectors ADR 0136), with a key from flisk-sh/secrets.
 
 `src/person-data.js` comes from flisk-sh/gel and `src/service-jwt.js` from flisk-sh/connectors (`bun run sync`). Do not edit them here.

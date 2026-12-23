@@ -4,7 +4,7 @@ What `login.flisk.si` keeps about you, written from the code. What is the same o
 
 ## What is stored
 
-When you sign in with GitHub, Flisk Login keeps one user for you in its database (Cloudflare D1, in the EU):
+When you sign in with GitHub, Flisk Login keeps one user for you in its database (Cloudflare Durable Objects, in the EU):
 
 - a random Flisk user id, for example `usr_` and 32 characters
 - your GitHub name and your GitHub account number

@@ -1,6 +1,6 @@
 import { personRoutes } from './person.js';
 import { signToken } from './token.js';
-import { userAt } from './users.js';
+import { usersOf } from './users.js';
 import { ICON_SVG } from './icon.js';
 import { withSecurityHeaders } from './security-headers.js';
 
@@ -126,8 +126,8 @@ export async function handle(req, env, deps = {}) {
     // The GitHub token is never stored and never sent on.
     const login = gh?.login;
     if (!Number.isSafeInteger(gh?.id) || typeof login !== 'string' || !GITHUB_NAME.test(login)) return fail('GitHub did not say who you are');
-    // Until a site uses the Flisk user id (ADR 0142, step 8) a sign-in does not need the database, so a failure is only logged.
-    const user = await userAt(env.DB, { provider: 'github', subject: String(gh.id), handle: login }, now).catch((e) => { console.error('user_not_saved', String(e?.message || e).slice(0, 200)); return null; });
+    // Until a site uses the Flisk user id (ADR 0142, step 8) a sign-in does not need the users, so a failure is only logged.
+    const user = await (async () => usersOf(env).userAt({ provider: 'github', subject: String(gh.id), handle: login }, now))().catch((e) => { console.error('user_not_saved', String(e?.message || e).slice(0, 200)); return null; });
     if (user?.state === 'blocked') return fail('this account is blocked');
     const token = await signToken(env.SIGNING_KEY, { login, id: gh.id, aud: back.origin, created_at: back.hostname.endsWith('.flisk.si') && typeof gh.created_at === 'string' ? gh.created_at : undefined }, now);
     if (flag === 'p') {

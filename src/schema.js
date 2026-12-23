@@ -1,5 +1,7 @@
--- login.flisk.si: who uses Flisk (flisk-sh/connectors ADR 0137). Applied by every deploy; CREATE ... IF NOT EXISTS only.
--- No email, no provider token, no address of a computer. Every table that holds a user id is in PERSONAL_TABLES (src/users.js).
+// login.flisk.si: who uses Flisk (flisk-sh/connectors ADR 0137). Users keeps these tables in its own SQLite (ADR 0144) and runs
+// this when it starts, so CREATE ... IF NOT EXISTS only: a new column in a table that exists needs its own step.
+// No email, no provider token, no address of a computer. Every table that holds a user id is in PERSONAL_TABLES (users.js).
+export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,           -- usr_ and 128 random bits. Never reused, says nothing about the person
   name TEXT NOT NULL,            -- shown on pages. Never used to find or allow anything
@@ -19,3 +21,4 @@ CREATE TABLE IF NOT EXISTS identities (
 -- For DELETE /person-data only: each token works once, and account cannot delete many people at once. Both are emptied after an hour.
 CREATE TABLE IF NOT EXISTS used_tokens (jti TEXT PRIMARY KEY, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS recent_deletes (github_id INTEGER PRIMARY KEY, at INTEGER NOT NULL);
+`;
