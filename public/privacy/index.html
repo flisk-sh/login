@@ -5,12 +5,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy</title>
+<link rel="stylesheet" href="https://flisk.si/assets/fonts/flisk-sans.css?v=1">
 <style>
 :root{color-scheme:light dark;--bg:#fff;--fg:#1a1a1a;--mute:#5c5c5c;--line:#d9d9d9;--link:#0b57d0}
 @media (prefers-color-scheme:dark){:root{--bg:#111;--fg:#ececec;--mute:#a0a0a0;--line:#333;--link:#8ab4f8}}
-body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{margin:0;background:var(--bg);color:var(--fg);font:400 16px/1.6 "Flisk Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main,footer{max-width:46rem;margin:0 auto;padding:1.5rem 16px}
-h1,h2,h3{line-height:1.25}code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;background:rgba(127,127,127,.15);padding:0 .25em;border-radius:3px}
+h1,h2,h3{line-height:1.25;font-weight:450;letter-spacing:-.016em}code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;background:rgba(127,127,127,.15);padding:0 .25em;border-radius:3px}
 a{color:var(--link)}table{border-collapse:collapse;width:100%;display:block;overflow-x:auto}th,td{border:1px solid var(--line);padding:.4rem .6rem;text-align:left}
 footer{border-top:1px solid var(--line);color:var(--mute);font-size:.9rem}
 </style>
@@ -31,6 +32,8 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:.9rem}
 <ul><li><code>login_state</code>: protects a sign-in while it is running, 600 seconds.</li></ul>
 <h2>Who else sees something</h2>
 <ul><li>GitHub signs you in. We ask it for no permission beyond who you are, and throw its token away at once.</li><li>Cloudflare runs this service and its database.</li><li>The site you came from gets your GitHub name and number, in a signed note that is valid for 60 seconds and for that site only.</li><li>Visits are counted without cookies by Flisk Analytics (<code>flisk.sh/a.js</code>), as the shared page says.</li></ul>
+<h2>Fonts</h2>
+<p>The typeface, Flisk Sans, loads from GitHub (raw.githubusercontent.com, with its stylesheet from flisk.si), so GitHub receives your IP address.</p>
 <h2>Contact</h2>
 <p><a href="mailto:hello@flisk.sh">hello@flisk.sh</a></p>
 <p>The same notice for every Flisk product, and the terms: <a href="https://flisk.si/privacy/">flisk.si/privacy</a>, <a href="https://flisk.si/terms/">flisk.si/terms</a>.</p>

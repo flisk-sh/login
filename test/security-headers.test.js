@@ -58,3 +58,13 @@ test('a missing header is added, an existing one is kept and an existing CSP get
   const kept = withSecurityHeaders(new Response('x', { headers: { 'content-security-policy': "frame-ancestors 'none'" } }));
   expect(kept.headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
 });
+
+test('pages use Flisk Sans: the stylesheet is linked and the default CSP allows its host and font files only', async () => {
+  const res = await call('/');
+  const html = await res.text();
+  expect(html).toContain('https://flisk.si/assets/fonts/flisk-sans.css?v=1');
+  expect(html).toContain("'Flisk Sans'");
+  const csp = res.headers.get('content-security-policy');
+  expect(csp).toContain("style-src 'self' 'unsafe-inline' https://flisk.si;");
+  expect(csp).toContain('font-src https://raw.githubusercontent.com;');
+});
