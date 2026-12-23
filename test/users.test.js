@@ -133,6 +133,9 @@ describe('download and delete (connectors ADR 0136)', () => {
       for (let id = 100; id < 120; id++) expect((await erase(NOW, { githubId: id })).status).toBe(200);
       await ann();
       expect((await erase()).status).toBe(429);
+      const many = async (now) => (await handle(new Request(`${ORIGIN}/person-data?check=limit`), env, { now })).json();
+      expect(await many(NOW)).toEqual({ service: 'login', many: true }); // what GEL asks, to tell the owner
+      expect(await many(NOW + 3600_001)).toEqual({ service: 'login', many: false });
     } finally { console.error = error; }
     expect(rows('users')).toHaveLength(1);
   });
