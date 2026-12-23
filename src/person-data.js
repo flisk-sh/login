@@ -1,4 +1,4 @@
-// gel:shared person-data/person-data.js afaede70
+// gel:shared person-data/person-data.js 9a416530
 // GET and DELETE /person-data: a person downloads or deletes what one service keeps about them
 // (flisk-sh/connectors ADR 0136). Every service that keeps something has a copy.
 //
@@ -10,6 +10,9 @@
 //   firstUse({jti, exp})         -> true the first time it sees this token
 //   countDelete({login, githubId}) -> how many people were deleted in the last hour, this one included. The same person
 //                                   again (account asks until it is 'completed') counts once.
+//   recent()                     -> the same number without adding anyone. GET /person-data?check=limit answers a stranger only
+//                                   whether it is high, so GEL's "Many deletions watch" can tell the owner. It asks each service
+//                                   itself: when account is in the wrong hands, account cannot hide it.
 // read and remove must match the GitHub id they get to the id stored with the rows, never only the login.
 
 export const PATH = '/person-data';
@@ -18,6 +21,7 @@ export const DELETE = 'person_delete';
 // Only account may ask, and only because the person pressed the button there.
 export const CALLERS = { account: { actions: [READ, DELETE], why: ['person'] } };
 export const DELETES_PER_HOUR = 20;
+export const MANY = 10; // from here on the owner is told, before anyone is refused
 
 const ACTIONS = { GET: READ, DELETE };
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
@@ -50,8 +54,10 @@ const isAnswer = (r) => ['completed', 'in_progress'].includes(r?.status) && Arra
   && r.stays.every((s) => isText(s?.what) && isText(s.why) && (s.until === null || isText(s.until)));
 
 // Answers the two calls. Returns null for every other path, so a service can put it first.
-export async function personData(request, { jwt, env, service, origin, read, remove, firstUse, countDelete, now = Date.now() }) {
-  if (new URL(request.url).pathname !== PATH) return null;
+export async function personData(request, { jwt, env, service, origin, read, remove, firstUse, countDelete, recent, now = Date.now() }) {
+  const url = new URL(request.url);
+  if (url.pathname !== PATH) return null;
+  if (recent && request.method === 'GET' && url.searchParams.get('check') === 'limit') return json({ service, many: (await recent()) >= MANY });
   const action = ACTIONS[request.method];
   if (!action) return refuse(405, 'method', 'Use GET or DELETE.');
   let who;
