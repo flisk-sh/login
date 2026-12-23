@@ -1,0 +1,18 @@
+// The users of Flisk, in one Durable Object with its own SQLite, in the EU (flisk-sh/connectors ADR 0144). Only this Worker
+// can call it. The rules are in users.js.
+import { DurableObject } from 'cloudflare:workers';
+import { SCHEMA } from './schema.js';
+import { countDelete, deletePerson, firstUse, readPerson, sqlDb, userAt } from './users.js';
+
+export class Users extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    ctx.storage.sql.exec(SCHEMA);
+    this.db = sqlDb(ctx.storage);
+  }
+  userAt(who, now) { return userAt(this.db, who, now); }
+  readPerson(githubId) { return readPerson(this.db, githubId); }
+  deletePerson(githubId) { return deletePerson(this.db, githubId); }
+  firstUse(jti, now) { return firstUse(this.db, jti, now); }
+  countDelete(githubId, now) { return countDelete(this.db, githubId, now); }
+}

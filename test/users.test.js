@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import { handle } from '../src/index.js';
 import { signServiceJwt } from '../src/service-jwt.js';
 import { makeKeys, verifyToken } from '../src/token.js';
-import { PERSONAL_TABLES, userAt } from '../src/users.js';
-import { fakeD1, SCHEMA } from './d1.js';
+import { SCHEMA } from '../src/schema.js';
+import { PERSONAL_TABLES } from '../src/users.js';
+import { fakeUsers } from './users-object.js';
 
 const ORIGIN = 'https://login.flisk.si';
 const SITE = 'https://jobs.flisk.si';
@@ -15,10 +16,10 @@ const account = await makeKeys();
 const other = await makeKeys();
 let env;
 beforeEach(() => {
-  env = { PUBLIC_ORIGIN: ORIGIN, GITHUB_CLIENT_ID: 'cid', GITHUB_CLIENT_SECRET: 'sec', STATE_SECRET: 's3', SIGNING_KEY: keys.signingKey, PUBLIC_KEY: keys.publicKey, [`FS1_PUB_ACCOUNT_${KID}`]: account.publicKey, DB: fakeD1() };
+  env = { PUBLIC_ORIGIN: ORIGIN, GITHUB_CLIENT_ID: 'cid', GITHUB_CLIENT_SECRET: 'sec', STATE_SECRET: 's3', SIGNING_KEY: keys.signingKey, PUBLIC_KEY: keys.publicKey, [`FS1_PUB_ACCOUNT_${KID}`]: account.publicKey, USERS: fakeUsers() };
 });
-const rows = (table) => env.DB.raw.query(`SELECT * FROM ${table}`).all();
-const ann = (now = NOW, handleNow = 'ann', id = 7) => userAt(env.DB, { provider: 'github', subject: String(id), handle: handleNow }, now);
+const rows = (table) => env.USERS.raw.query(`SELECT * FROM ${table}`).all();
+const ann = (now = NOW, handleNow = 'ann', id = 7) => env.USERS.object.userAt({ provider: 'github', subject: String(id), handle: handleNow }, now);
 
 async function signIn(login = 'ann', id = 7, now = NOW) {
   const fetch = async (u) => (String(u).includes('access_token') ? Response.json({ access_token: 'gho_SECRET' }) : Response.json({ login, id, email: 'ann@example.com' }));
@@ -37,6 +38,11 @@ describe('a Flisk user', () => {
     await signIn();
     expect(rows('users')).toEqual([{ id: expect.stringMatching(/^usr_[0-9a-f]{32}$/), name: 'ann', state: 'active', created: NOW, last_day: '2026-12-22' }]);
     expect(rows('identities')).toEqual([{ provider: 'github', subject: '7', user_id: rows('users')[0].id, handle: 'ann', created: NOW }]);
+  });
+
+  test('the users are in one object, in the EU', async () => {
+    await signIn();
+    expect(env.USERS.asked).toEqual(['eu/users']);
   });
 
   test('no email and no GitHub token is stored', async () => {
@@ -61,14 +67,14 @@ describe('a Flisk user', () => {
 
   test('a blocked user gets no token', async () => {
     await signIn();
-    env.DB.raw.exec("UPDATE users SET state = 'blocked'");
+    env.USERS.raw.exec("UPDATE users SET state = 'blocked'");
     const res = await signIn();
     expect(res.status).toBe(400);
     expect(res.headers.get('location')).toBeNull();
   });
 
   test('a database that does not answer stops no sign-in', async () => {
-    env.DB = { prepare: () => { throw new Error('D1 is down'); } };
+    env.USERS = { jurisdiction: () => { throw new Error('the object is down'); } };
     const error = console.error;
     console.error = () => {};
     try {

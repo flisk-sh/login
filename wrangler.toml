@@ -3,13 +3,17 @@
 # The GitHub token is thrown away at once. Secrets: GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, SIGNING_KEY, STATE_SECRET
 # (bun run keys makes SIGNING_KEY and the public key). Deploy by hand: bunx wrangler@4 deploy.
 name = "flisk-login"
-main = "src/index.js"
+main = "src/worker.js"
 compatibility_date = "2026-11-01"
 
-# Who uses Flisk (schema.sql). No database_id: the deploy finds the database by its name, or creates it once, in the EU.
-[[d1_databases]]
-binding = "DB"
-database_name = "flisk-login"
+# Who uses Flisk (src/schema.js): one Durable Object with its own SQLite, in the EU (connectors ADR 0144).
+[[durable_objects.bindings]]
+name = "USERS"
+class_name = "Users"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Users"]
 
 # Static files are answered by Cloudflare itself and do not count as Worker requests.
 [assets]

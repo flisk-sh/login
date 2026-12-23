@@ -1,11 +1,23 @@
 // The Flisk user behind a sign-in (flisk-sh/connectors ADR 0137). A person is found by the provider's own id, never by a name:
 // a name can pass to someone else. login is the only service that writes here.
 const HOUR = 3600_000;
+
+// The one object that holds every user. The eu jurisdiction keeps its data, and the object itself, in the EU.
+export const usersOf = (env) => env.USERS.jurisdiction('eu').getByName('users');
+
+// The object's SQLite in the form the functions below ask for. A batch is one transaction.
+export function sqlDb(storage) {
+  const statement = (sql, args = []) => {
+    const now = () => storage.sql.exec(sql, ...args).toArray();
+    return { bind: (...a) => statement(sql, a), now, run: async () => now(), first: async () => now()[0] ?? null, all: async () => ({ results: now() }) };
+  };
+  return { prepare: (sql) => statement(sql), batch: async (list) => storage.transactionSync(() => list.map((s) => s.now())) };
+}
 const day = (now) => new Date(now).toISOString().slice(0, 10);
 const newId = () => `usr_${[...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
 
 // Every table with rows of a user, and the column with the user id. A deletion goes by this list, `users` last, and
-// test/users.test.js fails when a table in schema.sql is missing from it.
+// test/users.test.js fails when a table in schema.js is missing from it.
 export const PERSONAL_TABLES = [['identities', 'user_id'], ['users', 'id']];
 
 const find = (db, provider, subject) => db.prepare('SELECT u.id, u.name, u.state, u.last_day, i.handle FROM identities i JOIN users u ON u.id = i.user_id WHERE i.provider = ? AND i.subject = ?').bind(provider, subject).first();
