@@ -2,7 +2,7 @@
 // can call it. The rules are in users.js.
 import { DurableObject } from 'cloudflare:workers';
 import { SCHEMA } from './schema.js';
-import { countDelete, deletePerson, firstUse, readPerson, sqlDb, userAt } from './users.js';
+import { countDelete, deletePerson, firstUse, readPerson, recentDeletes, sqlDb, userAt } from './users.js';
 
 export class Users extends DurableObject {
   constructor(ctx, env) {
@@ -14,5 +14,6 @@ export class Users extends DurableObject {
   readPerson(githubId) { return readPerson(this.db, githubId); }
   deletePerson(githubId) { return deletePerson(this.db, githubId); }
   firstUse(jti, now) { return firstUse(this.db, jti, now); }
+  recentDeletes(now) { return recentDeletes(this.db, now); }
   countDelete(githubId, now) { return countDelete(this.db, githubId, now); }
 }

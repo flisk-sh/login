@@ -24,5 +24,6 @@ export async function personRoutes(req, env, now) {
     },
     firstUse: ({ jti }) => usersOf(env).firstUse(jti, now),
     countDelete: ({ githubId }) => usersOf(env).countDelete(githubId, now),
+    recent: () => usersOf(env).recentDeletes(now),
   });
 }

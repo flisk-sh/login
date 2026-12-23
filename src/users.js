@@ -66,6 +66,9 @@ export async function deletePerson(db, githubId) {
 
 export const firstUse = async (db, jti, now) => !!(await db.prepare('INSERT INTO used_tokens (jti, at) VALUES (?, ?) ON CONFLICT(jti) DO NOTHING RETURNING jti').bind(jti, now).first());
 
+// How many people were deleted in the last hour. Nobody is added.
+export const recentDeletes = async (db, now) => (await db.prepare('SELECT COUNT(*) AS n FROM recent_deletes WHERE at > ?').bind(now - HOUR).first()).n;
+
 // How many people were deleted in the last hour, this one included.
 export async function countDelete(db, githubId, now) {
   await forgetOld(db, now);
