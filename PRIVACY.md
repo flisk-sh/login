@@ -31,6 +31,10 @@ On [account.flisk.si/your-data](https://account.flisk.si/your-data). Until Flisk
 - The site you came from gets your GitHub name and number, in a signed note that is valid for 60 seconds and for that site only.
 - Visits are counted without cookies by Flisk Analytics (`flisk.sh/a.js`), as the shared page says.
 
+## Fonts
+
+The typeface, Flisk Sans, loads from GitHub (raw.githubusercontent.com, with its stylesheet from flisk.si), so GitHub receives your IP address.
+
 ## Contact
 
 [hello@flisk.sh](mailto:hello@flisk.sh)
