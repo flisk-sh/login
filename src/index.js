@@ -62,7 +62,7 @@ export async function handle(req, env, deps = {}) {
       });
     }
 
-    return ok(`${PAGE}<title>Flisk Login</title><h1>Flisk Login</h1><p>This page signs you in to Flisk sites with GitHub, and sends you back. There is nothing to do here: open a Flisk site and press Sign in.</p><p>To see your account and your connections, go to <a href="https://account.flisk.si/">account.flisk.si</a>.</p>`);
+    return ok(`${PAGE}<title>Flisk Login</title><script src="https://flisk.si/assets/bar.js" defer></script><script src="https://flisk.si/assets/footer.js" defer></script><h1>Flisk Login</h1><p>This page signs you in to Flisk sites with GitHub, and sends you back. There is nothing to do here: open a Flisk site and press Sign in.</p><p>To see your account and your connections, go to <a href="https://account.flisk.si/">account.flisk.si</a>.</p>`);
   }
   if (url.pathname === "/llms.txt") {
     const content = `# Flisk Login
