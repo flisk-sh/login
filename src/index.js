@@ -40,7 +40,7 @@ async function hmac(secret, text) {
 const cookieOf = (req) => new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`).exec(req.headers.get('cookie') || '')?.[1] || '';
 const stateCookie = (value, age) => `${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`;
 const rand = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
-const fail = (why) => ok(`${PAGE}<title>Flisk Login: sign-in failed</title><p>Sign-in did not work: ${why}. Go back to the site and try again.</p>`, 400);
+const fail = (why) => ok(`${PAGE}<title>Flisk Login: sign-in failed</title><script src="https://flisk.si/assets/bar.js" defer></script><script src="https://flisk.si/assets/footer.js" defer></script><p>Sign-in did not work: ${why}. Go back to the site and try again.</p>`, 400);
 
 export async function handle(req, env, deps = {}) {
   const fetchImpl = deps.fetch || fetch;
