@@ -16,6 +16,8 @@ It stores no email address, no GitHub token and no IP address. We need these row
 
 When you delete your data, your GitHub number and a used one-time code stay for an hour or until the next sign-in of anybody after that. They stop a mistake from deleting many people at once.
 
+If we block an account, its GitHub number is also on our block list, until we end the block. It stays there when you delete your data, so that a deletion does not end a block.
+
 ## Get a copy, or delete it
 
 On [account.flisk.si/your-data](https://account.flisk.si/your-data), or write to [hello@flisk.sh](mailto:hello@flisk.sh). Copies in Cloudflare's backups cannot be deleted one by one. They expire by themselves within 30 days.
