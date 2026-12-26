@@ -3,7 +3,7 @@ import { handle } from '../src/index.js';
 import { signServiceJwt } from '../src/service-jwt.js';
 import { makeKeys, verifyToken } from '../src/token.js';
 import { SCHEMA } from '../src/schema.js';
-import { PERSONAL_TABLES } from '../src/users.js';
+import { onBlockList, PERSONAL_TABLES } from '../src/users.js';
 import { fakeUsers } from './users-object.js';
 
 const ORIGIN = 'https://login.flisk.si';
@@ -73,6 +73,34 @@ describe('a Flisk user', () => {
     expect(res.headers.get('location')).toBeNull();
   });
 
+  test('an account on the block list gets no token and no row, whether the database answers or not', async () => {
+    env.BLOCKED_GITHUB_IDS = '12, 7\n99';
+    const users = env.USERS;
+    for (const USERS of [users, { jurisdiction: () => { throw new Error('the object is down'); } }]) {
+      env.USERS = USERS;
+      const res = await signIn();
+      expect(res.status).toBe(400);
+      expect(res.headers.get('location')).toBeNull();
+      expect(await res.text()).toContain('this account is blocked');
+    }
+    env.USERS = users;
+    expect(rows('users')).toEqual([]);
+    expect((await signIn('ben', 8)).status).toBe(302);
+  });
+
+  test('the block list matches whole numbers only, and says when an entry is not one', () => {
+    const error = console.error;
+    const said = [];
+    console.error = (...args) => said.push(args);
+    try {
+      expect(onBlockList(7, {})).toBe(false);
+      expect(onBlockList(7, { BLOCKED_GITHUB_IDS: '77,17' })).toBe(false);
+      expect(said).toEqual([]);
+      expect(onBlockList(7, { BLOCKED_GITHUB_IDS: 'ann,7' })).toBe(true);
+      expect(said).toEqual([['block_list_bad_entries', 1]]);
+    } finally { console.error = error; }
+  });
+
   test('a database that does not answer stops no sign-in', async () => {
     env.USERS = { jurisdiction: () => { throw new Error('the object is down'); } };
     const error = console.error;
@@ -115,6 +143,18 @@ describe('download and delete (connectors ADR 0136)', () => {
     expect(rows('users').map((u) => u.name)).toEqual(['ben']);
     expect(rows('identities').map((i) => i.subject)).toEqual(['8']);
     expect((await ann()).id).not.toBe(before.id);
+  });
+
+  test('a person on the block list sees that in the copy, and after a deletion that the number stays', async () => {
+    await ann();
+    expect((await (await ask(await token())).json()).data).not.toHaveProperty('on_block_list');
+    env.BLOCKED_GITHUB_IDS = '7';
+    expect((await (await ask(await token())).json()).data).toMatchObject({ user: { name: 'ann' }, on_block_list: true });
+    const { status, stays } = await (await erase()).json();
+    expect(status).toBe('completed');
+    expect(stays).toHaveLength(2);
+    expect(stays[0]).toEqual({ what: 'Your GitHub number on our block list', why: expect.any(String), until: null });
+    expect(rows('users')).toEqual([]);
   });
 
   test('a token works once; what a deletion leaves for counting is gone after an hour', async () => {

@@ -31,6 +31,10 @@ A company outside Flisk uses the same three steps. To register, its exact `https
 
 Not here. Login only says who a person is; [`connectors.flisk.si`](https://github.com/flisk-sh/connectors) connects GitHub, Linear, Thor and the rest, and keeps their grants (connectors ADR 0142). `/start?connect=...` answers 400.
 
+## Block an account
+
+The Worker secret `BLOCKED_GITHUB_IDS` is the block list: GitHub numbers, separated by commas. Login reads it at every sign-in, before it asks the database. The state `blocked` in the database is read too, but put every blocked account on the list. It is a secret, not a line in `wrangler.toml`, because it names people. A block stops new sign-ins; a session that a site already gave out lasts until it ends there.
+
 ## Files
 
 `src/index.js` routes (`/start`, `/callback`, `/key`), `src/users.js` and `src/users-object.js` the users, `src/token.js` identity tokens, `src/security-headers.js`, `test/`.

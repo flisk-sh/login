@@ -5,6 +5,15 @@ const HOUR = 3600_000;
 // The one object that holds every user. The eu jurisdiction keeps its data, and the object itself, in the EU.
 export const usersOf = (env) => env.USERS.jurisdiction('eu').getByName('users');
 
+// Is this GitHub number on the block list? BLOCKED_GITHUB_IDS (a Worker secret, numbers separated by commas) is part of the Worker
+// itself, so a block does not depend on the users' database. An entry that is not a number blocks nobody, so it is logged.
+export function onBlockList(id, env) {
+  const list = String(env.BLOCKED_GITHUB_IDS || '').split(/[\s,]+/).filter(Boolean);
+  const bad = list.filter((entry) => !/^[1-9]\d*$/.test(entry)).length;
+  if (bad) console.error('block_list_bad_entries', bad);
+  return list.includes(String(id));
+}
+
 // The object's SQLite in the form the functions below ask for. A batch is one transaction.
 export function sqlDb(storage) {
   const statement = (sql, args = []) => {
