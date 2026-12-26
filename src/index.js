@@ -2,6 +2,7 @@ import { personRoutes } from './person.js';
 import { signToken } from './token.js';
 import { onBlockList, usersOf } from './users.js';
 import { ICON_SVG } from './icon.js';
+import { SITES, isListed, sitesBody } from './sites.js';
 import { withSecurityHeaders } from './security-headers.js';
 
 const enc = new TextEncoder();
@@ -20,6 +21,7 @@ const PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="v
 // visitors publish their own pages there. Local dev (http://localhost) only when ALLOW_LOCAL=1.
 const NEVER = new Set(['pages.flisk.si']);
 const EXTRA = new Set(['flisk.sh']);
+const clientOrigins = (env) => String(env.CLIENT_ORIGINS || '').split(',').map((o) => o.trim()).filter(Boolean);
 export function allowedReturn(value, env = {}) {
   let u;
   try { u = new URL(String(value)); } catch { return null; }
@@ -28,7 +30,7 @@ export function allowedReturn(value, env = {}) {
   const flisk = u.protocol === 'https:' && (EXTRA.has(u.hostname) || (/^([a-z0-9-]+\.)+flisk\.si$/.test(u.hostname) && !NEVER.has(u.hostname))) && !u.port;
   // A company outside Flisk is registered by adding its exact https origin to CLIENT_ORIGINS (comma separated, no port, no
   // wildcard). Only that origin may be returned to; the token's aud is that origin, so no other site can use the token.
-  const client = u.protocol === 'https:' && !u.port && String(env.CLIENT_ORIGINS || '').split(',').map((o) => o.trim()).filter(Boolean).includes(u.origin);
+  const client = u.protocol === 'https:' && !u.port && clientOrigins(env).includes(u.origin);
   return local || flisk || client ? u : null;
 }
 
@@ -62,7 +64,13 @@ export async function handle(req, env, deps = {}) {
       });
     }
 
-    return ok(`${PAGE}<title>Flisk Login</title><script src="https://flisk.si/assets/bar.js" defer></script><script src="https://flisk.si/assets/footer.js" defer></script><h1>Flisk Login</h1><p>This page signs you in to Flisk sites with GitHub, and sends you back. There is nothing to do here: open a Flisk site and press Sign in.</p><p>To see your account and your connections, go to <a href="https://account.flisk.si/">account.flisk.si</a>.</p>`);
+    return ok(`${PAGE}<title>Flisk Login</title><script src="https://flisk.si/assets/bar.js" defer></script><script src="https://flisk.si/assets/footer.js" defer></script><h1>Flisk Login</h1><p>This page signs you in to Flisk sites with GitHub, and sends you back. There is nothing to do here: open a Flisk site and press Sign in.</p><p>To see your account and your connections, go to <a href="https://account.flisk.si/">account.flisk.si</a>.</p><p><a href="/sites">All sites where you can sign in</a></p>`);
+  }
+  if (url.pathname === '/sites') return ok(`${PAGE}<title>Where you can sign in · Flisk Login</title><script src="https://flisk.si/assets/bar.js" defer></script><script src="https://flisk.si/assets/footer.js" defer></script>${sitesBody()}`, 200, 'text/html; charset=utf-8', 'public, max-age=300');
+  if (url.pathname === '/sites.json') {
+    const res = ok(JSON.stringify({ sites: SITES }), 200, 'application/json; charset=utf-8', 'public, max-age=300');
+    res.headers.set('access-control-allow-origin', '*');
+    return res;
   }
   if (url.pathname === "/llms.txt") {
     const content = `# Flisk Login
@@ -73,9 +81,7 @@ export async function handle(req, env, deps = {}) {
 - [Flisk](https://flisk.sh/)
 
 ## Flisk Services
-- [Grow](https://grow.flisk.si/)
-- [Chat](https://chat.flisk.si/)
-- [Learn](https://learn.flisk.si/)
+${SITES.filter((s) => s.signIn).map((s) => `- [${s.name}](${s.url}/)`).join('\n')}
 `;
     return ok(content, 200, "text/plain", "public, max-age=3600");
   }
@@ -85,6 +91,8 @@ export async function handle(req, env, deps = {}) {
   if (url.pathname === '/start') {
     const back = allowedReturn(url.searchParams.get('return'), env);
     if (!back) return fail('that return address is not a Flisk site');
+    // Only logged for now. When the log stays empty, a site that is not on the list is refused here (flisk-sh/connectors ADR 0163).
+    if (back.hostname !== 'localhost' && back.hostname !== '127.0.0.1' && !isListed(back.origin) && !clientOrigins(env).includes(back.origin)) console.error('site_not_on_list', back.origin);
     if (!env.GITHUB_CLIENT_ID || !env.STATE_SECRET) return fail('login is not set up yet');
     // Login only says who a person is. Connecting a service is connectors.flisk.si's work (flisk-sh/connectors ADR 0142).
     if (url.searchParams.has('connect')) return fail('that connect option is not known');

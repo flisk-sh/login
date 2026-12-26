@@ -1,0 +1,48 @@
+// Every Flisk site where a person signs in (flisk-sh/connectors ADR 0163). login.flisk.si/sites shows this list and /sites.json
+// gives it to programs, such as account.flisk.si. scripts/check-sites.mjs opens each address once a day and fails when a line is wrong.
+//
+//   signIn       the address on the site that sends a person to login, or null when the site does not use Flisk Login yet
+//   picker       signIn with ?switch=1 opens GitHub's account picker
+//   switching    the person sees "Switch account"
+//   needsGithub  the site cannot work for an account without GitHub
+//   note         what a person should know, or ''
+const site = (name, url, signIn, more = {}) => ({ name, url, signIn, picker: signIn !== null, switching: false, needsGithub: false, note: '', ...more });
+
+export const SITES = [
+  site('Platform', 'https://platform.flisk.si', '/auth/start', { switching: true }),
+  site('Business', 'https://business.flisk.si', '/auth/start', { switching: true }),
+  site('Ship', 'https://ship.flisk.si', '/auth/start', { switching: true, needsGithub: true }),
+  site('Account', 'https://account.flisk.si', '/signin', { switching: true }),
+  site('Ads', 'https://ads.flisk.si', '/auth/start'),
+  site('Analytics', 'https://analytics.flisk.si', '/auth/login'),
+  site('Chat', 'https://chat.flisk.si', '/auth/start'),
+  site('Fleet', 'https://fleet.flisk.si', '/auth/start'),
+  site('Founder', 'https://founder.flisk.si', '/auth/start'),
+  site('Games', 'https://games.flisk.si', '/auth/start', { picker: false }),
+  site('Grow', 'https://grow.flisk.si', '/auth/start'),
+  site('Host', 'https://host.flisk.si', '/auth/start'),
+  site('Inference', 'https://inference.flisk.si', '/auth/github'),
+  site('Jobs', 'https://jobs.flisk.si', '/auth/start'),
+  site('Learn', 'https://learn.flisk.si', '/auth/login'),
+  site('Ranker', 'https://ranker.flisk.si', '/login', { picker: false }),
+  site('Traces', 'https://traces.flisk.si', '/auth/start', { note: "Flisk's own people only" }),
+  site('Voto', 'https://voto.flisk.si', '/auth/start'),
+  site('Publish', 'https://publish.flisk.si', null, { needsGithub: true, note: 'GitHub sign-in of its own' }),
+  site('Tools', 'https://tools.flisk.si', null, { needsGithub: true, note: 'Signs in through Publish' }),
+  site('Diagram', 'https://diagram.flisk.si', null, { needsGithub: true, note: 'GitHub sign-in of its own' }),
+  site('Code', 'https://code.flisk.si', null, { note: 'A sign-in page of its own' }),
+];
+
+// Places that use login for one step and keep nobody signed in: an agent's consent page and the trial key.
+const ONE_STEP = ['https://connectors.flisk.si', 'https://flisk.sh'];
+const KNOWN = new Set([...SITES.filter((s) => s.signIn).map((s) => s.url), ...ONE_STEP]);
+
+/** Is this origin on the list? Companies outside Flisk are in CLIENT_ORIGINS, which index.js checks. */
+export const isListed = (origin) => KNOWN.has(origin);
+
+const row = (s) => `<tr><th scope="row"><a href="${s.url}/">${s.name}</a></th><td>${s.signIn ? 'Yes' : 'No'}</td><td>${s.switching ? 'Yes' : 'Not yet'}</td><td>${[s.needsGithub ? 'Needs GitHub' : '', s.note].filter(Boolean).join('. ')}</td></tr>`;
+
+export function sitesBody() {
+  const own = SITES.filter((s) => s.signIn);
+  return `<style>main{max-width:46rem;margin:2rem auto;padding:0 1rem}.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:.5rem .75rem .5rem 0;border-bottom:1px solid #8884}</style><main><h1>Where you can sign in</h1><p>One account for ${own.length} Flisk sites. On ${own.filter((s) => s.switching).length} of them you can switch to another account without signing out.</p><div class="scroll"><table><thead><tr><th scope="col">Site</th><th scope="col">Flisk Login</th><th scope="col">Switch account</th><th scope="col">Good to know</th></tr></thead><tbody>${SITES.map(row).join('')}</tbody></table></div><p>Your account and connections: <a href="https://account.flisk.si/">account.flisk.si</a>.</p></main>`;
+}

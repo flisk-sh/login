@@ -23,6 +23,10 @@ Neither is proof. Read who signed in from the token. Any other value answers 400
 
 Sign-in asks GitHub for no scope and throws the GitHub token away at once.
 
+## The list of sites
+
+`src/sites.js` has one line for every Flisk site where a person signs in: its sign-in address, and whether it has "Switch account". People read it at [`/sites`](https://login.flisk.si/sites), programs at `/sites.json` (connectors ADR 0163). **Add a new site there in the same week it starts to use login.** A site that is missing is written to the log as `site_not_on_list`; later it will be refused. Once a day `scripts/check-sites.mjs` opens every address and fails when a line is wrong.
+
 ## For other companies (Sign in with Flisk)
 
 A company outside Flisk uses the same three steps. To register, its exact `https` origin (no port, no wildcard) is added to the `CLIENT_ORIGINS` variable in `wrangler.toml` by pull request, for example `CLIENT_ORIGINS = "https://app.acme.com"`. Only that origin can be returned to, and the token's `aud` is that origin. The integrator guide is in [`flisk-sh/account`](https://github.com/flisk-sh/account) at `/docs`.
