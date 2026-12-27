@@ -15,7 +15,7 @@ export const SITES = [
   site('Business', 'https://business.flisk.si', '/auth/start', { switching: true, list: true }),
   site('Ship', 'https://ship.flisk.si', '/auth/start', { switching: true, list: true, needsGithub: true }),
   site('Account', 'https://account.flisk.si', '/signin', { switching: true, list: true }),
-  site('Ads', 'https://ads.flisk.si', '/auth/start', { switching: true, list: true }),
+  site('Ads', 'https://partners.flisk.si', '/auth/start', { switching: true, list: true }),
   site('Analytics', 'https://analytics.flisk.si', '/auth/login', { switching: true, list: true }),
   site('Chat', 'https://chat.flisk.si', '/auth/start', { switching: true, list: true }),
   site('Fleet', 'https://fleet.flisk.si', '/auth/start', { switching: true, list: true }),
