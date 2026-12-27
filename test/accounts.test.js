@@ -5,7 +5,7 @@ import { fakeUsers } from './users-object.js';
 
 const ORIGIN = 'https://login.flisk.si';
 const CHAT = 'https://chat.flisk.si'; // list: true
-const SHIP = 'https://ship.flisk.si'; // list: false
+const INFERENCE = 'https://inference.flisk.si'; // list: false
 const NOW = Date.parse('2026-12-27T12:00:00Z');
 const DAY = 86400_000;
 const keys = await makeKeys();
@@ -36,7 +36,7 @@ async function open(path, { now = NOW, form, origin = ORIGIN, method } = {}) {
 }
 const start = (site = CHAT, more = '&prompt=select_account', now = NOW) => open(`/start?return=${encodeURIComponent(`${site}/auth/done?s=1`)}${more}`, { now });
 const stateOf = async (res) => new URL(res.headers.get('location')).searchParams.get('state');
-async function signIn(login, id, now = NOW, site = SHIP) {
+async function signIn(login, id, now = NOW, site = INFERENCE) {
   github.now = { login, id };
   github.names[id] = login;
   return open(`/callback?code=c&state=${await stateOf(await start(site, '', now))}`, { now });
@@ -84,7 +84,7 @@ describe('the list of accounts (connectors ADR 0139 and 0163)', () => {
   test('without accounts, or for a site that does not show the list yet, GitHub shows its picker', async () => {
     expect((await start()).headers.get('location')).toStartWith('https://github.com/');
     await signIn('ann', 7);
-    expect((await start(SHIP)).headers.get('location')).toStartWith('https://github.com/');
+    expect((await start(INFERENCE)).headers.get('location')).toStartWith('https://github.com/');
     expect((await start(CHAT, '')).headers.get('location')).toStartWith('https://github.com/');
   });
 
@@ -231,7 +231,7 @@ describe('who can use the list', () => {
     expect((await press(old, 'use', 'ann')).status).toBe(400);
     delete jar['__Host-login_state'];
     expect((await press(old, 'use', 'ann')).status).toBe(400);
-    await start(SHIP, '');
+    await start(INFERENCE, '');
     const state = jar['__Host-login_state'].split('.')[0]; // a real sign-in of a site that does not show the list
     expect((await press({ ...old, state }, 'use', 'ann')).status).toBe(400);
   });
