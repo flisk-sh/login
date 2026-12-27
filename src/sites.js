@@ -21,7 +21,7 @@ export const SITES = [
   site('Fleet', 'https://fleet.flisk.si', '/auth/start', { switching: true }),
   site('Founder', 'https://founder.flisk.si', '/auth/start', { switching: true }),
   site('Games', 'https://games.flisk.si', '/auth/start', { switching: true }),
-  site('Grow', 'https://grow.flisk.si', '/auth/start'),
+  site('Grow', 'https://grow.flisk.si', '/auth/start', { switching: true }),
   site('Host', 'https://host.flisk.si', '/auth/start', { switching: true }),
   site('Inference', 'https://inference.flisk.si', '/auth/github'),
   site('Jobs', 'https://jobs.flisk.si', '/auth/start', { switching: true }),
