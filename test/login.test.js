@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { allowedReturn, handle } from '../src/index.js';
+import { SITES } from '../src/sites.js';
 import { makeKeys, signToken, TOKEN_SECONDS, verifyToken } from '../src/token.js';
 
 let keys, env;
@@ -215,9 +216,7 @@ describe('sign-in flow', () => {
     const links = [...body.matchAll(/^- \[[^\]]+\]\((https:\/\/[^)\s]+)\)/gm)];
     expect(links.map((link) => link[1])).toEqual([
       "https://flisk.sh/",
-      "https://grow.flisk.si/",
-      "https://chat.flisk.si/",
-      "https://learn.flisk.si/",
+      ...SITES.filter((s) => s.signIn).map((s) => `${s.url}/`),
     ]);
     expect(body).toMatch(/^# Flisk Login\n\n> \S/);
     const cache = response.headers.get("cache-control");
