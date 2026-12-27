@@ -23,7 +23,7 @@ export const SITES = [
   site('Host', 'https://host.flisk.si', '/auth/start'),
   site('Inference', 'https://inference.flisk.si', '/auth/github'),
   site('Jobs', 'https://jobs.flisk.si', '/auth/start'),
-  site('Learn', 'https://learn.flisk.si', '/auth/login'),
+  site('Learn', 'https://learn.flisk.si', '/auth/login', { switching: true }),
   site('Ranker', 'https://ranker.flisk.si', '/login', { picker: false }),
   site('Traces', 'https://traces.flisk.si', '/auth/start', { note: "Flisk's own people only" }),
   site('Voto', 'https://voto.flisk.si', '/auth/start'),
