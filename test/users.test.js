@@ -115,7 +115,7 @@ describe('a Flisk user', () => {
 describe('download and delete (connectors ADR 0136)', () => {
   test('every table with a user id is on the list, and users comes last', () => {
     const made = [...SCHEMA.matchAll(/CREATE TABLE IF NOT EXISTS (\w+) \(([\s\S]*?)\n?\);/g)];
-    expect(made.map((m) => m[1])).toEqual(['users', 'identities', 'used_tokens', 'recent_deletes']);
+    expect(made.map((m) => m[1])).toEqual(['users', 'identities', 'sessions', 'account_limits', 'used_tokens', 'recent_deletes']);
     const personal = made.filter((m) => m[1] === 'users' || /\buser_id\b/.test(m[2])).map((m) => m[1]);
     expect(PERSONAL_TABLES.map(([t]) => t).sort()).toEqual(personal.sort());
     expect(PERSONAL_TABLES.at(-1)[0]).toBe('users');
@@ -128,6 +128,7 @@ describe('download and delete (connectors ADR 0136)', () => {
     expect(data).toEqual({
       user: { id: rows('users')[0].id, name: 'ann', state: 'active', made: '2026-12-22T12:00:00.000Z', last_sign_in: '2026-12-22' },
       ways_to_sign_in: [{ provider: 'github', id: '7', name: 'ann', added: '2026-12-22T12:00:00.000Z' }],
+      signed_in_browsers: [{ since: '2026-12-22T12:00:00.000Z', until: '2027-01-21T12:00:00.000Z' }],
     });
     expect((await (await ask(await token({ githubId: 99 }))).json()).data).toEqual({ user: null });
   });

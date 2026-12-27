@@ -6,6 +6,9 @@
 const FRAME_ANCESTORS = "'self' https://analytics.flisk.si";
 const DEFAULT_CSP = `default-src 'self'; script-src 'self' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline' https://flisk.si; img-src 'self' data: blob: https:; font-src https://raw.githubusercontent.com; connect-src 'self' https: wss:; media-src 'self' https:; frame-src 'self' https:; worker-src 'self' blob:; object-src 'none'; frame-ancestors ${FRAME_ANCESTORS}; base-uri 'self'; form-action 'self' https:`;
 
+// The same for a page with buttons that act for a signed-in person: nobody may frame it, so nobody can hide it under a page of theirs.
+export const PRIVATE_CSP = DEFAULT_CSP.replace(`frame-ancestors ${FRAME_ANCESTORS}`, "frame-ancestors 'none'");
+
 const BASELINE = {
   'x-content-type-options': 'nosniff',
   'strict-transport-security': 'max-age=31536000; includeSubDomains',

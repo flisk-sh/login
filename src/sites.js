@@ -4,9 +4,11 @@
 //   signIn       the address on the site that sends a person to login, or null when the site does not use Flisk Login yet
 //   picker       signIn with ?switch=1 opens GitHub's account picker
 //   switching    the person sees "Switch account"
+//   list         "Switch account" opens login's own list of accounts, not GitHub's picker (src/accounts.js). Only for a site that never
+//                asks for a recent sign-in, or that reads auth_time from the token: a pick is not a new sign-in
 //   needsGithub  the site cannot work for an account without GitHub
 //   note         what a person should know, or ''
-const site = (name, url, signIn, more = {}) => ({ name, url, signIn, picker: signIn !== null, switching: false, needsGithub: false, note: '', ...more });
+const site = (name, url, signIn, more = {}) => ({ name, url, signIn, picker: signIn !== null, switching: false, list: false, needsGithub: false, note: '', ...more });
 
 export const SITES = [
   site('Platform', 'https://platform.flisk.si', '/auth/start', { switching: true }),
@@ -15,7 +17,7 @@ export const SITES = [
   site('Account', 'https://account.flisk.si', '/signin', { switching: true }),
   site('Ads', 'https://ads.flisk.si', '/auth/start', { switching: true }),
   site('Analytics', 'https://analytics.flisk.si', '/auth/login', { switching: true }),
-  site('Chat', 'https://chat.flisk.si', '/auth/start', { switching: true }),
+  site('Chat', 'https://chat.flisk.si', '/auth/start', { switching: true, list: true }),
   site('Fleet', 'https://fleet.flisk.si', '/auth/start', { switching: true }),
   site('Founder', 'https://founder.flisk.si', '/auth/start', { switching: true }),
   site('Games', 'https://games.flisk.si', '/auth/start', { switching: true }),
@@ -23,7 +25,7 @@ export const SITES = [
   site('Host', 'https://host.flisk.si', '/auth/start', { switching: true }),
   site('Inference', 'https://inference.flisk.si', '/auth/github'),
   site('Jobs', 'https://jobs.flisk.si', '/auth/start', { switching: true }),
-  site('Learn', 'https://learn.flisk.si', '/auth/login', { switching: true }),
+  site('Learn', 'https://learn.flisk.si', '/auth/login', { switching: true, list: true }),
   site('Ranker', 'https://ranker.flisk.si', '/login', { switching: true }),
   site('Traces', 'https://traces.flisk.si', '/auth/start', { switching: true, note: "Flisk's own people only" }),
   site('Voto', 'https://voto.flisk.si', '/auth/start', { switching: true }),
@@ -39,6 +41,9 @@ const KNOWN = new Set([...SITES.filter((s) => s.signIn).map((s) => s.url), ...ON
 
 /** Is this origin on the list? Companies outside Flisk are in CLIENT_ORIGINS, which index.js checks. */
 export const isListed = (origin) => KNOWN.has(origin);
+
+/** Does "Switch account" on this site open login's own list? */
+export const showsList = (origin) => SITES.some((s) => s.list && s.url === origin);
 
 const row = (s) => `<tr><th scope="row"><a href="${s.url}/">${s.name}</a></th><td>${s.signIn ? 'Yes' : 'No'}</td><td>${s.switching ? 'Yes' : 'Not yet'}</td><td>${[s.needsGithub ? 'Needs GitHub' : '', s.note].filter(Boolean).join('. ')}</td></tr>`;
 
