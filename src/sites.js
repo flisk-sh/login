@@ -27,6 +27,7 @@ export const SITES = [
   site('Jobs', 'https://jobs.flisk.si', '/auth/start', { switching: true, list: true }),
   site('Learn', 'https://learn.flisk.si', '/auth/login', { switching: true, list: true }),
   site('Ranker', 'https://ranker.flisk.si', '/login', { switching: true, list: true }),
+  site('Search', 'https://search.flisk.si', '/auth/start', { switching: true, list: true }),
   site('Traces', 'https://traces.flisk.si', '/auth/start', { switching: true, list: true, note: "Flisk's own people only" }),
   site('Voto', 'https://voto.flisk.si', '/auth/start', { switching: true, list: true }),
   site('Publish', 'https://publish.flisk.si', null, { needsGithub: true, note: 'GitHub sign-in of its own' }),
