@@ -1,8 +1,8 @@
 // A login token is "<payload>.<signature>", both base64url. Payload: { login, id (GitHub's number), aud, auth_time, iat, exp }. Signed with Ed25519, so a
 // site needs only the PUBLIC key to check it and never holds a secret. aud is the site's origin: a token made for
 // grow.flisk.si is refused by chat.flisk.si. Flisk's own sites also get created_at, the day GitHub made the account (public
-// data): an account younger than the rows under its name is somebody else's (flisk-sh/connectors ADR 0136). auth_time is when GitHub
-// last proved the person, in seconds. It is older than iat when the person picked the account from login's list.
+// data): an account younger than the rows under its name is somebody else's (flisk-sh/connectors ADR 0136). auth_time is when the
+// person last came back from GitHub, in seconds. GitHub may have asked for no password then. It is older than iat when the person picked the account from login's list.
 export const TOKEN_SECONDS = 60;
 const enc = new TextEncoder();
 const b64u = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');

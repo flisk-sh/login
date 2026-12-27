@@ -26,7 +26,7 @@ On [account.flisk.si/your-data](https://account.flisk.si/your-data), or write to
 
 ## Cookies
 
-- `login_state`: protects a sign-in while it is running, 600 seconds.
+- `__Host-login_state`: protects a sign-in while it is running, 600 seconds.
 - `__Host-flisk_accounts`: one secret for each account that signed in here with this browser, 20 at most, 30 days. With it "Switch account" shows your accounts, and one press switches. On a computer that you share, take your accounts off the list: press "Switch account" on [Chat](https://chat.flisk.si), then "Sign out of all accounts in this list". Signing out of a site does not do this.
 
 ## Who else sees something

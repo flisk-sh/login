@@ -134,8 +134,8 @@ describe('20 accounts at most', () => {
     await fill(20);
     const page = await read(await start());
     expect(page.names).toHaveLength(20);
-    expect(page.add).toBeUndefined();
-    expect(page.html).toContain('You have 20 accounts in this browser, the most we allow. Need more? <a href="https://flisk.si/contact/">');
+    expect(page.add[1]).toBe('Use another account');
+    expect(page.html).toContain('You have 20 accounts in this browser, the most we allow. Another one can open Chat, but it is not kept in this list. Need more? <a href="https://flisk.si/contact/">');
     expect(page.html).toContain('type="search"');
     expect(claims(await signIn('late', 999)).login).toBe('late');
     expect((await read(await start())).names).not.toContain('late');
@@ -149,7 +149,7 @@ describe('20 accounts at most', () => {
     await fill(51, 20);
     const page = await read(await start());
     expect(page.names).toHaveLength(50);
-    expect(page.html).toContain('You have 50 accounts in this browser, the most we allow.</p>');
+    expect(page.html).toContain('You have 50 accounts in this browser, the most we allow. Another one can open Chat, but it is not kept in this list.</p>');
     expect(jar['__Host-flisk_accounts'].length).toBeLessThan(3000);
   }, 20000);
 });
@@ -171,13 +171,39 @@ describe('signing out of the list', () => {
   test('works also when the page was open for a long time', async () => {
     await signIn('ann', 7);
     const page = await read(await start());
-    delete jar.login_state;
+    delete jar['__Host-login_state'];
     expect(await (await press(page, 'forget', 'ann')).text()).toContain('Signed out here');
     expect(rows('sessions')).toEqual([]);
   });
 });
 
+test('a lost computer: signing out in every browser empties its list too, for these accounts only', async () => {
+  await signIn('ann', 7);
+  await signIn('ben', 8);
+  const lost = jar;
+  jar = {};
+  await signIn('ann', 7);
+  expect((await read(await press(await read(await start()), 'forget-everywhere'))).names).toEqual([]);
+  jar = lost;
+  expect((await read(await start())).names).toEqual(['ben']);
+});
+
 describe('who can use the list', () => {
+  test('a cookie that another flisk.si page can plant starts no sign-in, so nobody adds their account to my list', async () => {
+    const theirs = await start(CHAT, '');
+    jar = { login_state: jar['__Host-login_state'] };
+    github.now = { login: 'eve', id: 66 };
+    expect((await open(`/callback?code=c&state=${await stateOf(theirs)}`)).status).toBe(400);
+    expect(rows('sessions')).toEqual([]);
+  });
+
+  test('no answer to a press counts a visit: that would send on the address of the list', async () => {
+    await signIn('ann', 7);
+    const page = await read(await start(CHAT, '&prompt=select_account&post=1'));
+    expect(await (await press(page, 'use', 'ann')).text()).not.toContain('a.js');
+    for (const [action, more] of [['use', {}], ['x', {}], ['use', { origin: 'null' }]]) expect(await (await press(page, action, 'ann', more)).text()).not.toContain('a.js');
+  });
+
   test('only a press on our own page: another origin, no origin or a GET changes nothing', async () => {
     await signIn('ann', 7);
     const page = await read(await start());
@@ -203,10 +229,10 @@ describe('who can use the list', () => {
     const old = await read(await start());
     await start();
     expect((await press(old, 'use', 'ann')).status).toBe(400);
-    delete jar.login_state;
+    delete jar['__Host-login_state'];
     expect((await press(old, 'use', 'ann')).status).toBe(400);
     await start(SHIP, '');
-    const state = jar.login_state.split('.')[0]; // a real sign-in of a site that does not show the list
+    const state = jar['__Host-login_state'].split('.')[0]; // a real sign-in of a site that does not show the list
     expect((await press({ ...old, state }, 'use', 'ann')).status).toBe(400);
   });
 

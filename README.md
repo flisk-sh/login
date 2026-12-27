@@ -17,7 +17,7 @@ Secrets: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `SIGNING_KEY`, `STATE_SECRE
 Optional parameters on `/start`, with their OpenID Connect names ([connectors ADR 0133](https://github.com/flisk-sh/connectors/blob/main/docs/adr/0133-switch-accounts.md)):
 
 - `prompt=select_account`: the person chooses an account. Use it for a "Switch account" button. For a site with `list: true` in `src/sites.js` they choose from login's own list (below); for every other site from GitHub's picker.
-- `prompt=login`: GitHub proves the person once more, and the list is never shown. Use it when a site needs a recent sign-in.
+- `prompt=login`: the person goes to GitHub again, and the list is never shown. Use it when a site needs a recent sign-in. GitHub shows its picker and may ask for no password.
 - `login_hint=<GitHub name>`: suggests that account. Send it together with a prompt: alone, GitHub's main button still approves the account that is signed in.
 
 None of them is proof. Read who signed in from the token. Any other value answers 400.
@@ -26,9 +26,9 @@ None of them is proof. Read who signed in from the token. Any other value answer
 
 Every sign-in adds the account to a list in this browser, 20 at most, for 30 days ([connectors ADR 0139](https://github.com/flisk-sh/connectors/blob/main/docs/adr/0139-switch-between-users.md) and [0163](https://github.com/flisk-sh/connectors/blob/main/docs/adr/0163-switch-accounts-on-every-site.md)). One press on the list signs the person in to the site with that account, without GitHub. Login asks GitHub for the name that belongs to the account's number now; when GitHub does not answer, the person goes to GitHub's picker.
 
-**A pick is not a new sign-in.** The token's `auth_time` (seconds) is when GitHub last proved the person. A site that asks for a recent sign-in must use `auth_time`, not the moment the token arrived, before it gets `list: true`.
+**A pick is not a new sign-in.** The token's `auth_time` (seconds) is when the person last came back from GitHub. A site that asks for a recent sign-in must use `auth_time`, not the moment the token arrived, before it gets `list: true`.
 
-Taking an account off the list does not end a site where it is open.
+Taking an account off the list does not end a site where it is open. "Sign out of them in every browser" also empties the lists on the person's other computers. Ending the sites too needs the session check of connectors ADR 0138, which is not built.
 
 **More than 20.** The page links to flisk.si/contact. To raise the number for a person, up to 50, run this on the `Users` object `users` in Cloudflare's Data Studio, with their GitHub number:
 

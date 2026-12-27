@@ -7,7 +7,8 @@ import { SITES, isListed, showsList, sitesBody } from './sites.js';
 import { PRIVATE_CSP, withSecurityHeaders } from './security-headers.js';
 
 const enc = new TextEncoder();
-const COOKIE = 'login_state';
+// __Host-: a page on another flisk.si host cannot plant it, and so cannot end its own sign-in in a visitor's browser and list.
+const COOKIE = '__Host-login_state';
 const GITHUB_NAME = /^[A-Za-z0-9-]{1,39}$/;
 const ok = (body, status = 200, type = 'text/html; charset=utf-8', cache = 'no-store') => new Response(body, { status, headers: { 'content-type': type, 'cache-control': cache, 'x-robots-tag': 'noindex' } });
 // The tab icon travels inline so the Worker needs no static assets; /favicon.ico answers with the same drawing for the
@@ -44,7 +45,7 @@ async function hmac(secret, text) {
 const cookieOf = (req) => new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`).exec(req.headers.get('cookie') || '')?.[1] || '';
 const stateCookie = (value, age) => `${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`;
 const rand = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
-const fail = (why) => ok(`${PAGE}<title>Flisk Login: sign-in failed</title><script src="https://flisk.si/assets/bar.js" defer></script><script src="https://flisk.si/assets/footer.js" defer></script><p>Sign-in did not work: ${why}. Go back to the site and try again.</p>`, 400);
+const fail = (why, page = PAGE) => ok(`${page}<title>Flisk Login: sign-in failed</title><script src="https://flisk.si/assets/bar.js" defer></script><script src="https://flisk.si/assets/footer.js" defer></script><p>Sign-in did not work: ${why}. Go back to the site and try again.</p>`, 400);
 
 // The sign-in that this browser started at /start: { state, post, back }, or null when it is too old or not ours.
 async function startedBy(req, env) {
@@ -77,7 +78,7 @@ async function sendBack(env, { back, post }, gh, authTime, cookies, now) {
   if (post) {
     // Opt-in POST (post=1): the token goes in a POST body so it never sits in a URL, a log or the history.
     const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-    const res = ok(`${PAGE}<title>Signing in</title><body onload="document.forms[0].submit()"><form method="post" action="${esc(back.href)}"><input type="hidden" name="flisk_token" value="${esc(token)}"><noscript><button>Continue</button></noscript></form></body>`);
+    const res = ok(`${HEAD}<title>Signing in</title><body onload="document.forms[0].submit()"><form method="post" action="${esc(back.href)}"><input type="hidden" name="flisk_token" value="${esc(token)}"><noscript><button>Continue</button></noscript></form></body>`);
     res.headers.set('referrer-policy', 'no-referrer');
     return withCookies(res, all);
   }
@@ -105,11 +106,13 @@ async function githubNow(env, id, fetchImpl) {
   return String(gh?.id) === String(id) && typeof gh.login === 'string' && GITHUB_NAME.test(gh.login) ? gh : null;
 }
 
-// A press on the list: use an account, take one off the list, or all of them.
+// A press on the list: use an account, take one off the list, or all of them, here or in every browser.
 async function accountsRoute(req, env, now, fetchImpl) {
   if (req.method !== 'POST') return new Response('Method Not Allowed', { status: 405, headers: { allow: 'POST' } });
   // Pages that visitors publish on pages.flisk.si count as the same site for a browser, so SameSite alone does not stop them.
-  if (req.headers.get('origin') !== env.PUBLIC_ORIGIN) return fail('that press did not come from this page');
+  if (req.headers.get('origin') !== env.PUBLIC_ORIGIN) return fail('that press did not come from this page', HEAD);
+  // Without the visit counter: it would send on the address that the person came from, the list with the site's one-time state.
+  const no = (why) => fail(why, HEAD);
   const form = await req.formData().catch(() => null);
   const [action, hash] = [form?.get('do'), form?.get('account')];
   const users = usersOf(env);
@@ -118,20 +121,21 @@ async function accountsRoute(req, env, now, fetchImpl) {
   const started = await startedBy(req, env);
   const goesOn = started?.back && started.state === form?.get('state') && showsList(started.back.origin);
 
-  if (action === 'forget' || action === 'forget-all') {
-    const gone = accounts.filter((a) => action === 'forget-all' || a.hash === hash);
-    await users.endSessions(gone.map((a) => a.hash));
+  if (['forget', 'forget-all', 'forget-everywhere'].includes(action)) {
+    const gone = accounts.filter((a) => action !== 'forget' || a.hash === hash);
+    if (action === 'forget-everywhere') await users.endUsers(gone.map((a) => a.userId));
+    else await users.endSessions(gone.map((a) => a.hash));
     const left = accounts.filter((a) => !gone.includes(a));
     const cookie = accountsCookie(secrets, left.map((a) => a.hash));
     if (!goesOn) return withCookies(ok(`${HEAD}<title>Signed out · Flisk Login</title><p>Signed out here. Go back to the site to go on.</p>`), [cookie]);
     return accountsPage({ accounts: left, limit, state: started.state, origin: started.back.origin, hint: '', addUrl: githubUrl(env, started.state, { prompt: 'select_account' }) }, [cookie]);
   }
-  if (action !== 'use') return fail('that press is not known');
-  if (!goesOn) return fail('the sign-in expired');
-  if (!env.SIGNING_KEY) return fail('login is not set up yet');
+  if (action !== 'use') return no('that press is not known');
+  if (!goesOn) return no('the sign-in expired');
+  if (!env.SIGNING_KEY) return no('login is not set up yet');
   const account = accounts.find((a) => a.hash === hash);
-  if (!account) return fail('that account is not signed in here any more');
-  if (account.state === 'blocked' || onBlockList(account.githubId, env)) return fail('this account is blocked');
+  if (!account) return no('that account is not signed in here any more');
+  if (account.state === 'blocked' || onBlockList(account.githubId, env)) return no('this account is blocked');
   const gh = await githubNow(env, account.githubId, fetchImpl);
   if (!gh) return redirect(githubUrl(env, started.state, { prompt: 'select_account', hint: account.handle })); // GitHub asks the person itself
   return sendBack(env, started, gh, account.signedIn, [], now);
@@ -189,8 +193,8 @@ ${SITES.filter((s) => s.signIn).map((s) => `- [${s.name}](${s.url}/)`).join('\n'
     if (!env.GITHUB_CLIENT_ID || !env.STATE_SECRET) return fail('login is not set up yet');
     // Login only says who a person is. Connecting a service is connectors.flisk.si's work (flisk-sh/connectors ADR 0142).
     if (url.searchParams.has('connect')) return fail('that connect option is not known');
-    // Switching accounts (flisk-sh/connectors ADR 0133 and 0139). select_account: the person chooses. login: GitHub proves who they are
-    // once more, for a site that needs a recent sign-in; the list cannot answer that. The hint only helps the person choose.
+    // Switching accounts (flisk-sh/connectors ADR 0133 and 0139). select_account: the person chooses. login: they go to GitHub
+    // again and never get the list, for a site that needs a recent sign-in. The hint only helps the person choose.
     const prompt = url.searchParams.get('prompt');
     if (prompt && !['select_account', 'login'].includes(prompt)) return fail('that prompt option is not known');
     const hint = url.searchParams.get('login_hint') || '';
@@ -209,7 +213,7 @@ ${SITES.filter((s) => s.signIn).map((s) => `- [${s.name}](${s.url}/)`).join('\n'
     return redirect(github, [cookie]);
   }
 
-  if (url.pathname === '/accounts') return accountsRoute(req, env, now, fetchImpl).catch((e) => { console.error('accounts_failed', String(e?.message || e).slice(0, 200)); return fail('the list of accounts does not answer'); });
+  if (url.pathname === '/accounts') return accountsRoute(req, env, now, fetchImpl).catch((e) => { console.error('accounts_failed', String(e?.message || e).slice(0, 200)); return fail('the list of accounts does not answer', HEAD); });
 
   if (url.pathname === '/callback') {
     const started = await startedBy(req, env);

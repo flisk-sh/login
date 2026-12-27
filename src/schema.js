@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS identities (
 CREATE TABLE IF NOT EXISTS sessions (
   id_hash TEXT PRIMARY KEY,      -- SHA-256 of the secret in the cookie. The secret itself is never stored
   user_id TEXT NOT NULL,
-  signed_in INTEGER NOT NULL,    -- when GitHub last proved it. A pick from the list does not change it
+  signed_in INTEGER NOT NULL,    -- when the person last came back from GitHub. A pick from the list does not change it
   expires INTEGER NOT NULL       -- 30 days after signed_in
 );
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id);

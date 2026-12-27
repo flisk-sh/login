@@ -96,6 +96,11 @@ export async function signInAt(db, who, { hashes, hash }, now) {
   return { ...user, hashes: kept };
 }
 
+// Takes these users off the list of every browser, such as one that was stolen.
+export async function endUsers(db, ids) {
+  if (ids.length) await db.prepare(`DELETE FROM sessions WHERE user_id IN (${marks(ids)})`).bind(...ids).run();
+}
+
 export async function endSessions(db, hashes) {
   if (hashes.length) await db.prepare(`DELETE FROM sessions WHERE id_hash IN (${marks(hashes)})`).bind(...hashes).run();
 }
