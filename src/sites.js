@@ -11,12 +11,12 @@
 const site = (name, url, signIn, more = {}) => ({ name, url, signIn, picker: signIn !== null, switching: false, list: false, needsGithub: false, note: '', ...more });
 
 export const SITES = [
-  site('Platform', 'https://platform.flisk.si', '/auth/start', { switching: true }),
+  site('Platform', 'https://platform.flisk.si', '/auth/start', { switching: true, list: true }),
   site('Business', 'https://business.flisk.si', '/auth/start', { switching: true, list: true }),
   site('Ship', 'https://ship.flisk.si', '/auth/start', { switching: true, list: true, needsGithub: true }),
-  site('Account', 'https://account.flisk.si', '/signin', { switching: true }),
+  site('Account', 'https://account.flisk.si', '/signin', { switching: true, list: true }),
   site('Ads', 'https://ads.flisk.si', '/auth/start', { switching: true, list: true }),
-  site('Analytics', 'https://analytics.flisk.si', '/auth/login', { switching: true }),
+  site('Analytics', 'https://analytics.flisk.si', '/auth/login', { switching: true, list: true }),
   site('Chat', 'https://chat.flisk.si', '/auth/start', { switching: true, list: true }),
   site('Fleet', 'https://fleet.flisk.si', '/auth/start', { switching: true, list: true }),
   site('Founder', 'https://founder.flisk.si', '/auth/start', { switching: true, list: true }),
