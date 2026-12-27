@@ -9,10 +9,12 @@ When you sign in with GitHub, Flisk Login keeps one user for you in its database
 - a random Flisk user id, for example `usr_` and 32 characters
 - your GitHub name and your GitHub account number
 - when your user was made, and the day you last signed in
+- for each browser where you signed in: when that was, and a code made from the secret in that browser's cookie. The code cannot open anything
+- if you asked us for more than 20 accounts in one browser: the number you may have
 
-It stores no email address, no GitHub token and no IP address. We need these rows to know that it is you when you come back.
+It stores no email address, no GitHub token, no IP address and no name of your device. We need these rows to know that it is you when you come back.
 
-**How long:** until you delete your data, or until you have not signed in for 24 months. We have no email address of yours, so we cannot warn you before that.
+**How long:** until you delete your data, or until you have not signed in for 24 months. We have no email address of yours, so we cannot warn you before that. What we keep for a browser ends 30 days after you signed in there, or when you take the account off the list.
 
 When you delete your data, your GitHub number and a used one-time code stay for an hour or until the next sign-in of anybody after that. They stop a mistake from deleting many people at once.
 
@@ -25,9 +27,11 @@ On [account.flisk.si/your-data](https://account.flisk.si/your-data), or write to
 ## Cookies
 
 - `login_state`: protects a sign-in while it is running, 600 seconds.
+- `__Host-flisk_accounts`: one secret for each account that signed in here with this browser, 20 at most, 30 days. With it "Switch account" shows your accounts, and one press switches. On a computer that you share, take your accounts off the list: press "Switch account" on [Chat](https://chat.flisk.si), then "Sign out of all accounts in this list". Signing out of a site does not do this.
 
 ## Who else sees something
 
+- When you pick an account from the list, we ask GitHub which name belongs to its number now. Your browser loads the pictures in the list from GitHub.
 - GitHub signs you in. We ask it for no permission beyond who you are, and throw its token away at once.
 - Cloudflare runs this service and its database.
 - The site you came from gets your GitHub name and number, in a signed note that is valid for 60 seconds and for that site only.

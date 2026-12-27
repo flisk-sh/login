@@ -1,9 +1,10 @@
+import { accountsBody, accountsCookie, newSecret, secretsOf } from './accounts.js';
 import { personRoutes } from './person.js';
 import { signToken } from './token.js';
 import { onBlockList, usersOf } from './users.js';
 import { ICON_SVG } from './icon.js';
-import { SITES, isListed, sitesBody } from './sites.js';
-import { withSecurityHeaders } from './security-headers.js';
+import { SITES, isListed, showsList, sitesBody } from './sites.js';
+import { PRIVATE_CSP, withSecurityHeaders } from './security-headers.js';
 
 const enc = new TextEncoder();
 const COOKIE = 'login_state';
@@ -14,7 +15,8 @@ const ok = (body, status = 200, type = 'text/html; charset=utf-8', cache = 'no-s
 const ICON = `data:image/svg+xml,${ICON_SVG.replace(/</g, '%3C').replace(/>/g, '%3E').replace(/#/g, '%23').replace(/"/g, '%22')}`;
 // The sign-in pages carry redirects and state, so they are never stored; /key is a public value that only changes when the
 // signing key is rotated, so a site may reuse it for a few minutes instead of asking the Worker on every check.
-const PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Flisk Login signs you in to every Flisk site with GitHub, and sends you back. Your account page is account.flisk.si."><link rel="icon" href="${ICON}"><link rel="stylesheet" href="https://flisk.si/assets/fonts/flisk-sans.css?v=1"><style>body{font:400 16px/1.5 'Flisk Sans',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif}h1,h2{font-weight:450;letter-spacing:-.016em}</style><script defer data-domain="login.flisk.si" src="https://flisk.sh/a.js"></script>`;
+const HEAD = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Flisk Login signs you in to every Flisk site with GitHub, and sends you back. Your account page is account.flisk.si."><link rel="icon" href="${ICON}"><link rel="stylesheet" href="https://flisk.si/assets/fonts/flisk-sans.css?v=1"><style>body{font:400 16px/1.5 'Flisk Sans',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif}h1,h2{font-weight:450;letter-spacing:-.016em}</style>`;
+const PAGE = `${HEAD}<script defer data-domain="login.flisk.si" src="https://flisk.sh/a.js"></script>`;
 
 // Which pages may a visitor be sent back to: https on a flisk.si site, or the flisk.sh docs site itself (that one host only,
 // no other flisk.sh name; it gets its Premium trial key after sign-in). pages.flisk.si is left out on purpose, because
@@ -43,6 +45,97 @@ const cookieOf = (req) => new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`).exec(req.he
 const stateCookie = (value, age) => `${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`;
 const rand = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
 const fail = (why) => ok(`${PAGE}<title>Flisk Login: sign-in failed</title><script src="https://flisk.si/assets/bar.js" defer></script><script src="https://flisk.si/assets/footer.js" defer></script><p>Sign-in did not work: ${why}. Go back to the site and try again.</p>`, 400);
+
+// The sign-in that this browser started at /start: { state, post, back }, or null when it is too old or not ours.
+async function startedBy(req, env) {
+  const raw = cookieOf(req);
+  const at = raw.lastIndexOf('.');
+  const body = raw.slice(0, at);
+  if (!raw || !env.STATE_SECRET || (await hmac(env.STATE_SECRET, body)) !== raw.slice(at + 1)) return null;
+  const [state, flag, ...rest] = body.split('.');
+  return { state, post: flag === 'p', back: allowedReturn(decodeURIComponent(rest.join('.')), env) };
+}
+
+function githubUrl(env, state, { prompt, hint } = {}) {
+  const g = new URL('https://github.com/login/oauth/authorize');
+  g.searchParams.set('client_id', env.GITHUB_CLIENT_ID);
+  g.searchParams.set('redirect_uri', `${env.PUBLIC_ORIGIN}/callback`);
+  g.searchParams.set('state', state);
+  if (prompt) g.searchParams.set('prompt', prompt);
+  if (hint) g.searchParams.set('login', hint);
+  return g.href;
+}
+
+const withCookies = (res, cookies) => { for (const c of cookies) res.headers.append('set-cookie', c); return res; };
+const redirect = (location, cookies = []) => withCookies(new Response(null, { status: 302, headers: { location, 'cache-control': 'no-store' } }), cookies);
+
+// Back to the site with a token that says who the person is. gh is GitHub's answer; authTime is when GitHub proved it, in ms.
+async function sendBack(env, { back, post }, gh, authTime, cookies, now) {
+  const created_at = back.hostname.endsWith('.flisk.si') && typeof gh.created_at === 'string' ? gh.created_at : undefined;
+  const token = await signToken(env.SIGNING_KEY, { login: gh.login, id: gh.id, aud: back.origin, created_at, auth_time: Math.floor(authTime / 1000) }, now);
+  const all = [stateCookie('', 0), ...cookies];
+  if (post) {
+    // Opt-in POST (post=1): the token goes in a POST body so it never sits in a URL, a log or the history.
+    const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    const res = ok(`${PAGE}<title>Signing in</title><body onload="document.forms[0].submit()"><form method="post" action="${esc(back.href)}"><input type="hidden" name="flisk_token" value="${esc(token)}"><noscript><button>Continue</button></noscript></form></body>`);
+    res.headers.set('referrer-policy', 'no-referrer');
+    return withCookies(res, all);
+  }
+  const to = new URL(back.href);
+  to.searchParams.set('flisk_token', token);
+  const res = redirect(to.href, all);
+  res.headers.set('referrer-policy', 'no-referrer');
+  return res;
+}
+
+// The list of accounts. No visit counter here: the address holds the site's one-time state. same-origin, because with no-referrer a
+// browser sends "Origin: null" with the forms, and POST /accounts asks for our own origin.
+function accountsPage(o, cookies) {
+  const res = ok(`${HEAD}<title>Choose an account · Flisk Login</title><script src="https://flisk.si/assets/bar.js" defer></script><script src="https://flisk.si/assets/footer.js" defer></script>${accountsBody(o)}`);
+  res.headers.set('referrer-policy', 'same-origin');
+  res.headers.set('content-security-policy', PRIVATE_CSP);
+  return withCookies(res, cookies);
+}
+
+// Who has this GitHub number now, and when the account was made. A name can pass to someone else while an account waits in the
+// list, so the name from the last sign-in is never put in a token. null when GitHub does not say.
+async function githubNow(env, id, fetchImpl) {
+  const headers = { authorization: `Basic ${btoa(`${env.GITHUB_CLIENT_ID}:${env.GITHUB_CLIENT_SECRET}`)}`, 'user-agent': 'flisk-login', accept: 'application/vnd.github+json' };
+  const gh = await (async () => fetchImpl(`https://api.github.com/user/${id}`, { headers, signal: AbortSignal.timeout(5000) }))().then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  return String(gh?.id) === String(id) && typeof gh.login === 'string' && GITHUB_NAME.test(gh.login) ? gh : null;
+}
+
+// A press on the list: use an account, take one off the list, or all of them.
+async function accountsRoute(req, env, now, fetchImpl) {
+  if (req.method !== 'POST') return new Response('Method Not Allowed', { status: 405, headers: { allow: 'POST' } });
+  // Pages that visitors publish on pages.flisk.si count as the same site for a browser, so SameSite alone does not stop them.
+  if (req.headers.get('origin') !== env.PUBLIC_ORIGIN) return fail('that press did not come from this page');
+  const form = await req.formData().catch(() => null);
+  const [action, hash] = [form?.get('do'), form?.get('account')];
+  const users = usersOf(env);
+  const secrets = await secretsOf(req);
+  const { accounts, limit } = await users.accountsOf(secrets.map((s) => s.hash), now);
+  const started = await startedBy(req, env);
+  const goesOn = started?.back && started.state === form?.get('state') && showsList(started.back.origin);
+
+  if (action === 'forget' || action === 'forget-all') {
+    const gone = accounts.filter((a) => action === 'forget-all' || a.hash === hash);
+    await users.endSessions(gone.map((a) => a.hash));
+    const left = accounts.filter((a) => !gone.includes(a));
+    const cookie = accountsCookie(secrets, left.map((a) => a.hash));
+    if (!goesOn) return withCookies(ok(`${HEAD}<title>Signed out · Flisk Login</title><p>Signed out here. Go back to the site to go on.</p>`), [cookie]);
+    return accountsPage({ accounts: left, limit, state: started.state, origin: started.back.origin, hint: '', addUrl: githubUrl(env, started.state, { prompt: 'select_account' }) }, [cookie]);
+  }
+  if (action !== 'use') return fail('that press is not known');
+  if (!goesOn) return fail('the sign-in expired');
+  if (!env.SIGNING_KEY) return fail('login is not set up yet');
+  const account = accounts.find((a) => a.hash === hash);
+  if (!account) return fail('that account is not signed in here any more');
+  if (account.state === 'blocked' || onBlockList(account.githubId, env)) return fail('this account is blocked');
+  const gh = await githubNow(env, account.githubId, fetchImpl);
+  if (!gh) return redirect(githubUrl(env, started.state, { prompt: 'select_account', hint: account.handle })); // GitHub asks the person itself
+  return sendBack(env, started, gh, account.signedIn, [], now);
+}
 
 export async function handle(req, env, deps = {}) {
   const fetchImpl = deps.fetch || fetch;
@@ -96,33 +189,33 @@ ${SITES.filter((s) => s.signIn).map((s) => `- [${s.name}](${s.url}/)`).join('\n'
     if (!env.GITHUB_CLIENT_ID || !env.STATE_SECRET) return fail('login is not set up yet');
     // Login only says who a person is. Connecting a service is connectors.flisk.si's work (flisk-sh/connectors ADR 0142).
     if (url.searchParams.has('connect')) return fail('that connect option is not known');
-    // Switching accounts (flisk-sh/connectors ADR 0133). GitHub shows its own account picker, or suggests one account. Both only
-    // help the person choose: who they are still comes from GitHub's answer alone.
+    // Switching accounts (flisk-sh/connectors ADR 0133 and 0139). select_account: the person chooses. login: GitHub proves who they are
+    // once more, for a site that needs a recent sign-in; the list cannot answer that. The hint only helps the person choose.
     const prompt = url.searchParams.get('prompt');
-    if (prompt && prompt !== 'select_account') return fail('that prompt option is not known');
-    const hint = url.searchParams.get('login_hint');
+    if (prompt && !['select_account', 'login'].includes(prompt)) return fail('that prompt option is not known');
+    const hint = url.searchParams.get('login_hint') || '';
     if (hint && !GITHUB_NAME.test(hint)) return fail('that is not a GitHub name');
     const post = url.searchParams.get('post') === '1';
     const state = rand();
     const body = `${state}.${post ? 'p' : 'n'}.${encodeURIComponent(back.href)}`;
-    const g = new URL('https://github.com/login/oauth/authorize');
-    g.searchParams.set('client_id', env.GITHUB_CLIENT_ID);
-    g.searchParams.set('redirect_uri', `${env.PUBLIC_ORIGIN}/callback`);
-    g.searchParams.set('state', state);
-    if (prompt) g.searchParams.set('prompt', prompt);
-    if (hint) g.searchParams.set('login', hint);
-    return new Response(null, { status: 302, headers: { location: g.href, 'set-cookie': stateCookie(`${body}.${await hmac(env.STATE_SECRET, body)}`, 600), 'cache-control': 'no-store' } });
+    const cookie = stateCookie(`${body}.${await hmac(env.STATE_SECRET, body)}`, 600);
+    const github = githubUrl(env, state, { prompt: prompt && 'select_account', hint });
+    if (prompt === 'select_account' && showsList(back.origin)) {
+      const secrets = await secretsOf(req);
+      // Without the database GitHub's own picker does the job, as before.
+      const { accounts, limit } = secrets.length ? await (async () => usersOf(env).accountsOf(secrets.map((s) => s.hash), now))().catch((e) => { console.error('accounts_not_read', String(e?.message || e).slice(0, 200)); return { accounts: [] }; }) : { accounts: [] };
+      if (accounts.length) return accountsPage({ accounts, limit, state, origin: back.origin, hint, addUrl: github }, [cookie]);
+    }
+    return redirect(github, [cookie]);
   }
 
+  if (url.pathname === '/accounts') return accountsRoute(req, env, now, fetchImpl).catch((e) => { console.error('accounts_failed', String(e?.message || e).slice(0, 200)); return fail('the list of accounts does not answer'); });
+
   if (url.pathname === '/callback') {
-    const raw = cookieOf(req);
-    const at = raw.lastIndexOf('.');
-    const body = raw.slice(0, at);
-    if (!raw || !env.STATE_SECRET || (await hmac(env.STATE_SECRET, body)) !== raw.slice(at + 1)) return fail('the sign-in expired');
-    const [state, flag, enc2] = [body.slice(0, body.indexOf('.')), body.split('.')[1], body.split('.').slice(2).join('.')];
-    const back = allowedReturn(decodeURIComponent(enc2), env);
+    const started = await startedBy(req, env);
+    if (!started) return fail('the sign-in expired');
     const code = url.searchParams.get('code');
-    if (!back || !code || url.searchParams.get('state') !== state) return fail('the sign-in did not match');
+    if (!started.back || !code || url.searchParams.get('state') !== started.state) return fail('the sign-in did not match');
     if (!env.SIGNING_KEY) return fail('login is not set up yet');
     let why = '';
     const tok = await fetchImpl('https://github.com/login/oauth/access_token', { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json', 'user-agent': 'flisk-login' }, body: JSON.stringify({ client_id: env.GITHUB_CLIENT_ID, client_secret: env.GITHUB_CLIENT_SECRET, code }) })
@@ -135,21 +228,16 @@ ${SITES.filter((s) => s.signIn).map((s) => `- [${s.name}](${s.url}/)`).join('\n'
     const login = gh?.login;
     if (!Number.isSafeInteger(gh?.id) || typeof login !== 'string' || !GITHUB_NAME.test(login)) return fail('GitHub did not say who you are');
     if (onBlockList(gh.id, env)) return fail('this account is blocked');
-    // Until a site uses the Flisk user id (ADR 0142, step 8) a sign-in does not need the users, so a failure is only logged.
-    const user = await (async () => usersOf(env).userAt({ provider: 'github', subject: String(gh.id), handle: login }, now))().catch((e) => { console.error('user_not_saved', String(e?.message || e).slice(0, 200)); return null; });
+    // Until a site uses the Flisk user id (ADR 0142, step 8) a sign-in does not need the users, so a failure is only logged. The
+    // account is then not in the list either.
+    const secrets = await secretsOf(req);
+    const fresh = await newSecret();
+    const user = await (async () => usersOf(env).signInAt({ provider: 'github', subject: String(gh.id), handle: login }, { hashes: secrets.map((s) => s.hash), hash: fresh.hash }, now))().catch((e) => { console.error('user_not_saved', String(e?.message || e).slice(0, 200)); return null; });
     if (user?.state === 'blocked') {
       console.error('blocked_user_not_on_block_list'); // Add them to BLOCKED_GITHUB_IDS too.
       return fail('this account is blocked');
     }
-    const token = await signToken(env.SIGNING_KEY, { login, id: gh.id, aud: back.origin, created_at: back.hostname.endsWith('.flisk.si') && typeof gh.created_at === 'string' ? gh.created_at : undefined }, now);
-    if (flag === 'p') {
-      // Opt-in POST (post=1): the token goes in a POST body so it never sits in a URL, a log or the history.
-      const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-      return new Response(`${PAGE}<title>Signing in</title><body onload="document.forms[0].submit()"><form method="post" action="${esc(back.href)}"><input type="hidden" name="flisk_token" value="${esc(token)}"><noscript><button>Continue</button></noscript></form></body>`, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'set-cookie': stateCookie('', 0), 'x-robots-tag': 'noindex' } });
-    }
-    const to = new URL(back.href);
-    to.searchParams.set('flisk_token', token);
-    return new Response(null, { status: 302, headers: { location: to.href, 'set-cookie': stateCookie('', 0), 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
+    return sendBack(env, started, gh, now, user?.hashes ? [accountsCookie([...secrets, fresh], user.hashes)] : [], now);
   }
 
   return ok('not found', 404, 'text/plain');
