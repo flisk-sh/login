@@ -35,6 +35,16 @@ test('a sign-in for a site that is not on the list works and is logged', async (
   } finally { log.mockRestore(); }
 });
 
+// code.flisk.si answers a visitor with its own page, whose link comes here with post=1 (flisk-sh/code app/hosted/gateway.ts).
+test('a sign-in from the sign-in page of code.flisk.si is not logged', async () => {
+  const log = spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const back = encodeURIComponent('https://code.flisk.si/__hosted/handoff?s=abc');
+    expect((await get(`/start?post=1&return=${back}`)).status).toBe(302);
+    expect(log).not.toHaveBeenCalled();
+  } finally { log.mockRestore(); }
+});
+
 test('the daily check names each site that does not do what its line says', async () => {
   const site = { name: 'A', url: 'https://a.flisk.si', signIn: '/in', picker: true };
   const answer = (location) => async () => new Response(null, { status: 302, headers: { location } });
