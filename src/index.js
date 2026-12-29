@@ -3,7 +3,7 @@ import { personRoutes } from './person.js';
 import { signToken } from './token.js';
 import { onBlockList, usersOf } from './users.js';
 import { ICON_SVG } from './icon.js';
-import { CSS, page } from './look.js';
+import { HEAD, page } from './look.js';
 import { homeBody, SITES, isListed, showsList, sitesBody } from './sites.js';
 import { PRIVATE_CSP, withSecurityHeaders } from './security-headers.js';
 
@@ -12,12 +12,8 @@ const enc = new TextEncoder();
 const COOKIE = '__Host-login_state';
 const GITHUB_NAME = /^[A-Za-z0-9-]{1,39}$/;
 const ok = (body, status = 200, type = 'text/html; charset=utf-8', cache = 'no-store') => new Response(body, { status, headers: { 'content-type': type, 'cache-control': cache, 'x-robots-tag': 'noindex' } });
-// The tab icon travels inline so the Worker needs no static assets; /favicon.ico answers with the same drawing for the
-// browsers and crawlers that ask for it by name.
-const ICON = `data:image/svg+xml,${ICON_SVG.replace(/</g, '%3C').replace(/>/g, '%3E').replace(/#/g, '%23').replace(/"/g, '%22')}`;
 // The sign-in pages carry redirects and state, so they are never stored; /key is a public value that only changes when the
 // signing key is rotated, so a site may reuse it for a few minutes instead of asking the Worker on every check.
-const HEAD = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Flisk Login signs you in to every Flisk site with GitHub, and sends you back. Your account page is account.flisk.si."><link rel="icon" href="${ICON}"><link rel="stylesheet" href="https://flisk.si/assets/fonts/flisk-sans.css?v=1"><style>${CSS}</style>`;
 const PAGE = `${HEAD}<script defer data-domain="login.flisk.si" src="https://flisk.sh/a.js"></script>`;
 
 // Which pages may a visitor be sent back to: https on a flisk.si site, or the flisk.sh docs site itself (that one host only,
