@@ -32,7 +32,6 @@ export function accountsCookie(secrets, hashes) {
 }
 
 const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-const STYLE = `<style>:root{color-scheme:light dark}.pick{max-width:26rem;margin:2rem auto;padding:0 1rem}.pick h1{margin:0 0 .25rem}.pick ul{list-style:none;margin:1.25rem 0;padding:0}.pick li{display:flex;align-items:center;gap:.5rem;border-bottom:1px solid #8884}.pick li[hidden]{display:none}.pick form{margin:0}.pick form.use{flex:1;min-width:0}.pick button{font:inherit;color:inherit;background:none;border:0;border-radius:.5rem;cursor:pointer;min-height:2.75rem;padding:.5rem}.use button{display:flex;align-items:center;gap:.75rem;width:100%;text-align:left}.use img{border-radius:50%;background:#8883;flex:none}.use span{min-width:0;overflow-wrap:anywhere}.pick small{display:block;opacity:.75}.pick button:hover{background:#8882}.pick :focus-visible{outline:2px solid currentColor;outline-offset:2px}.pick .out,.pick .all{font-size:.875rem;text-decoration:underline}.pick .add{display:block;text-align:center;padding:.65rem;border:1px solid #8888;border-radius:.5rem;color:inherit;text-decoration:none}.pick input[type=search]{font:inherit;width:100%;box-sizing:border-box;padding:.5rem .75rem;margin-top:1rem;border:1px solid #8888;border-radius:.5rem;background:none;color:inherit}</style>`;
 const SEARCH = `<script>{const box=document.getElementById('find');box.addEventListener('input',()=>{const q=box.value.trim().toLowerCase();for(const li of document.querySelectorAll('.pick li'))li.hidden=!li.dataset.name.includes(q)})}</script>`;
 
 /**
@@ -52,5 +51,5 @@ export function accountsBody({ accounts, limit, state, origin, hint, addUrl }) {
   const list = accounts.length
     ? `<h1>Choose an account</h1><p>to go on to ${esc(site)}</p>${accounts.length > 8 ? '<input type="search" id="find" placeholder="Find an account" aria-label="Find an account">' : ''}<ul>${sorted.map(row).join('')}</ul>${add}<form method="post" action="/accounts">${hidden('forget-all')}<button class="all">Sign out of all accounts in this list</button></form><form method="post" action="/accounts">${hidden('forget-everywhere')}<button class="all">Sign out of them in every browser</button></form><p><small>Signing out here takes an account off the list. A site where it is open stays open until you sign out there. Lost a computer? Sign out in every browser.</small></p>`
     : `<h1>You are signed out here</h1><p>No account is left in this list. A site that is still open stays open until you sign out there.</p>${add}`;
-  return `${STYLE}<main class="pick">${list}</main>${accounts.length > 8 ? SEARCH : ''}`;
+  return `${list}${accounts.length > 8 ? SEARCH : ''}`;
 }

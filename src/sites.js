@@ -50,7 +50,13 @@ export const showsList = (origin) => SITES.some((s) => s.list && s.url === origi
 
 const row = (s) => `<tr><th scope="row"><a href="${s.url}/">${s.name}</a></th><td>${s.signIn ? 'Yes' : 'No'}</td><td>${s.switching ? 'Yes' : 'Not yet'}</td><td>${[s.needsGithub ? 'Needs GitHub' : '', s.note].filter(Boolean).join('. ')}</td></tr>`;
 
+/** The front page. A person who opens it by hand finds the sites, because there is nothing to sign in to here. */
+export const homeBody = () => `<div class="big"><h1>Open a site. <span class="px">Press Sign in.</span></h1>
+<p class="lede">This page signs you in to Flisk sites with GitHub, and sends you back. There is nothing else to do here.</p>
+<p class="acts"><a class="btn main" href="https://account.flisk.si/">See your account</a></p></div>
+<div class="card"><h2>Sites that use it</h2><ul>${SITES.filter((s) => s.signIn).map((s) => `<li><a href="${s.url}/">${s.name}</a></li>`).join('')}</ul><p><a href="/sites">All sites where you can sign in</a></p></div>`;
+
 export function sitesBody() {
   const own = SITES.filter((s) => s.signIn);
-  return `<style>main{max-width:46rem;margin:2rem auto;padding:0 1rem}.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:.5rem .75rem .5rem 0;border-bottom:1px solid #8884}</style><main><h1>Where you can sign in</h1><p>One account for ${own.length} Flisk sites. On ${own.filter((s) => s.switching).length} of them you can switch to another account without signing out.</p><div class="scroll"><table><thead><tr><th scope="col">Site</th><th scope="col">Flisk Login</th><th scope="col">Switch account</th><th scope="col">Good to know</th></tr></thead><tbody>${SITES.map(row).join('')}</tbody></table></div><p>Your account and connections: <a href="https://account.flisk.si/">account.flisk.si</a>.</p></main>`;
+  return `<h1>Where you can sign in</h1><p>One account for ${own.length} Flisk sites. On ${own.filter((s) => s.switching).length} of them you can switch to another account without signing out.</p><div class="scroll"><table><thead><tr><th scope="col">Site</th><th scope="col">Flisk Login</th><th scope="col">Switch account</th><th scope="col">Good to know</th></tr></thead><tbody>${SITES.map(row).join('')}</tbody></table></div><p>Your account and connections: <a href="https://account.flisk.si/">account.flisk.si</a>.</p>`;
 }

@@ -3,7 +3,8 @@ import { personRoutes } from './person.js';
 import { signToken } from './token.js';
 import { onBlockList, usersOf } from './users.js';
 import { ICON_SVG } from './icon.js';
-import { SITES, isListed, showsList, sitesBody } from './sites.js';
+import { CSS, page } from './look.js';
+import { homeBody, SITES, isListed, showsList, sitesBody } from './sites.js';
 import { PRIVATE_CSP, withSecurityHeaders } from './security-headers.js';
 
 const enc = new TextEncoder();
@@ -16,7 +17,7 @@ const ok = (body, status = 200, type = 'text/html; charset=utf-8', cache = 'no-s
 const ICON = `data:image/svg+xml,${ICON_SVG.replace(/</g, '%3C').replace(/>/g, '%3E').replace(/#/g, '%23').replace(/"/g, '%22')}`;
 // The sign-in pages carry redirects and state, so they are never stored; /key is a public value that only changes when the
 // signing key is rotated, so a site may reuse it for a few minutes instead of asking the Worker on every check.
-const HEAD = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Flisk Login signs you in to every Flisk site with GitHub, and sends you back. Your account page is account.flisk.si."><link rel="icon" href="${ICON}"><link rel="stylesheet" href="https://flisk.si/assets/fonts/flisk-sans.css?v=1"><style>body{font:400 16px/1.5 'Flisk Sans',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif}h1,h2{font-weight:450;letter-spacing:-.016em}</style>`;
+const HEAD = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Flisk Login signs you in to every Flisk site with GitHub, and sends you back. Your account page is account.flisk.si."><link rel="icon" href="${ICON}"><link rel="stylesheet" href="https://flisk.si/assets/fonts/flisk-sans.css?v=1"><style>${CSS}</style>`;
 const PAGE = `${HEAD}<script defer data-domain="login.flisk.si" src="https://flisk.sh/a.js"></script>`;
 
 // Which pages may a visitor be sent back to: https on a flisk.si site, or the flisk.sh docs site itself (that one host only,
@@ -45,7 +46,7 @@ async function hmac(secret, text) {
 const cookieOf = (req) => new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`).exec(req.headers.get('cookie') || '')?.[1] || '';
 const stateCookie = (value, age) => `${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`;
 const rand = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
-const fail = (why, page = PAGE) => ok(`${page}<title>Flisk Login: sign-in failed</title><script src="https://flisk.si/assets/bar.js" defer></script><script src="https://flisk.si/assets/footer.js" defer></script><p>Sign-in did not work: ${why}. Go back to the site and try again.</p>`, 400);
+const fail = (why, head = PAGE) => ok(page(head, 'Flisk Login: sign-in failed', `<h1>Sign-in did not work</h1><p>The reason: ${why}. Go back to the site and try again.</p>`), 400);
 
 // The sign-in that this browser started at /start: { state, post, back }, or null when it is too old or not ours.
 async function startedBy(req, env) {
@@ -78,7 +79,7 @@ async function sendBack(env, { back, post }, gh, authTime, cookies, now) {
   if (post) {
     // Opt-in POST (post=1): the token goes in a POST body so it never sits in a URL, a log or the history.
     const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-    const res = ok(`${HEAD}<title>Signing in</title><body onload="document.forms[0].submit()"><form method="post" action="${esc(back.href)}"><input type="hidden" name="flisk_token" value="${esc(token)}"><noscript><button>Continue</button></noscript></form></body>`);
+    const res = ok(`${HEAD}<title>Signing in</title></head><body onload="document.forms[0].submit()"><form method="post" action="${esc(back.href)}"><input type="hidden" name="flisk_token" value="${esc(token)}"><noscript><button>Continue</button></noscript></form></body>`);
     res.headers.set('referrer-policy', 'no-referrer');
     return withCookies(res, all);
   }
@@ -92,7 +93,7 @@ async function sendBack(env, { back, post }, gh, authTime, cookies, now) {
 // The list of accounts. No visit counter here: the address holds the site's one-time state. same-origin, because with no-referrer a
 // browser sends "Origin: null" with the forms, and POST /accounts asks for our own origin.
 function accountsPage(o, cookies) {
-  const res = ok(`${HEAD}<title>Choose an account · Flisk Login</title><script src="https://flisk.si/assets/bar.js" defer></script><script src="https://flisk.si/assets/footer.js" defer></script>${accountsBody(o)}`);
+  const res = ok(page(HEAD, 'Choose an account · Flisk Login', accountsBody(o), 'col pick'));
   res.headers.set('referrer-policy', 'same-origin');
   res.headers.set('content-security-policy', PRIVATE_CSP);
   return withCookies(res, cookies);
@@ -127,7 +128,7 @@ async function accountsRoute(req, env, now, fetchImpl) {
     else await users.endSessions(gone.map((a) => a.hash));
     const left = accounts.filter((a) => !gone.includes(a));
     const cookie = accountsCookie(secrets, left.map((a) => a.hash));
-    if (!goesOn) return withCookies(ok(`${HEAD}<title>Signed out · Flisk Login</title><p>Signed out here. Go back to the site to go on.</p>`), [cookie]);
+    if (!goesOn) return withCookies(ok(page(HEAD, 'Signed out · Flisk Login', '<h1>Signed out here</h1><p>Go back to the site to go on.</p>')), [cookie]);
     return accountsPage({ accounts: left, limit, state: started.state, origin: started.back.origin, hint: '', addUrl: githubUrl(env, started.state, { prompt: 'select_account' }) }, [cookie]);
   }
   if (action !== 'use') return no('that press is not known');
@@ -161,9 +162,9 @@ export async function handle(req, env, deps = {}) {
       });
     }
 
-    return ok(`${PAGE}<title>Flisk Login</title><script src="https://flisk.si/assets/bar.js" defer></script><script src="https://flisk.si/assets/footer.js" defer></script><h1>Flisk Login</h1><p>This page signs you in to Flisk sites with GitHub, and sends you back. There is nothing to do here: open a Flisk site and press Sign in.</p><p>To see your account and your connections, go to <a href="https://account.flisk.si/">account.flisk.si</a>.</p><p><a href="/sites">All sites where you can sign in</a></p>`);
+    return ok(page(PAGE, 'Flisk Login', homeBody(), 'wrap'));
   }
-  if (url.pathname === '/sites') return ok(`${PAGE}<title>Where you can sign in · Flisk Login</title><script src="https://flisk.si/assets/bar.js" defer></script><script src="https://flisk.si/assets/footer.js" defer></script>${sitesBody()}`, 200, 'text/html; charset=utf-8', 'public, max-age=300');
+  if (url.pathname === '/sites') return ok(page(PAGE, 'Where you can sign in · Flisk Login', sitesBody(), 'col wide'), 200, 'text/html; charset=utf-8', 'public, max-age=300');
   if (url.pathname === '/sites.json') {
     const res = ok(JSON.stringify({ sites: SITES }), 200, 'application/json; charset=utf-8', 'public, max-age=300');
     res.headers.set('access-control-allow-origin', '*');
