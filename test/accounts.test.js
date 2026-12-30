@@ -254,8 +254,7 @@ describe('who can use the list', () => {
 
   test('a deleted person is gone from every list', async () => {
     await signIn('ann', 7);
-    env.USERS.object.deletePerson(7);
-    await Promise.resolve();
+    await env.USERS.object.deletePerson(7);
     expect(rows('sessions')).toEqual([]);
     expect((await start()).status).toBe(302);
   });

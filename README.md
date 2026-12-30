@@ -57,12 +57,28 @@ Not here. Login only says who a person is; [`connectors.flisk.si`](https://githu
 
 The Worker secret `BLOCKED_GITHUB_IDS` is the block list: GitHub numbers, separated by commas. Login reads it at every sign-in, before it asks the database. The state `blocked` in the database is read too, but put every blocked account on the list. It is a secret, not a line in `wrangler.toml`, because it names people. A block stops new sign-ins; a session that a site already gave out lasts until it ends there.
 
+## Teams
+
+A thing in another Flisk service can belong to a team, and login says who is in it ([connectors ADR 0176](https://github.com/flisk-sh/connectors/blob/main/docs/adr/0176-a-team-can-own-things.md)). A **member** sees the team's things. An **admin** also changes them, invites and removes people. A team always has an admin who is not blocked. A team with one person in it goes when that person deletes their data.
+
+Services ask with a signed call for one person ([connectors ADR 0129](https://github.com/flisk-sh/connectors/blob/main/docs/adr/0129-service-tokens-are-standard-jwts.md)). `TEAM_CALLERS` in `src/team-routes.js` says who may ask what:
+
+| Call | Action | Who | Answer |
+| --- | --- | --- | --- |
+| `GET /teams` | `team_list` | account, analytics | the person's teams with their role, and invitations that wait for them |
+| `GET /teams/<id>` | `team_read` | account | the members; for an admin also open invitations and the last 100 changes of 90 days |
+| `POST /teams/<id>` | `team_change` | account | `do`: `invite`, `uninvite`, `role`, `remove`, `leave`, `accept` or `decline` |
+
+A service may keep an answer of `GET /teams` for 15 minutes, and asks again before it changes something for a team. An invitation is for GitHub's number and ends after 14 days, or when the admin who sent it stops being one.
+
+Only one team exists for now: Flisk, made for the person in `FIRST_TEAM_ADMIN` (`wrangler.toml`). No agent or API key can change who is in a team, on purpose: a stolen key could then let a stranger in.
+
 ## Files
 
-`src/index.js` routes (`/start`, `/callback`, `/accounts`, `/key`), `src/accounts.js` the list of accounts, `src/users.js` and `src/users-object.js` the users, `src/token.js` identity tokens, `src/security-headers.js`, `test/`.
+`src/index.js` routes (`/start`, `/callback`, `/accounts`, `/key`), `src/accounts.js` the list of accounts, `src/users.js` and `src/users-object.js` the users, `src/teams.js` and `src/team-routes.js` the teams, `src/token.js` identity tokens, `src/security-headers.js`, `test/`.
 
 ## The database
 
-The users are in one Durable Object with its own SQLite, in the EU (connectors ADR 0144). `src/schema.js` has the tables, and the object runs it when it starts. A table with a user id must be in `PERSONAL_TABLES` (`src/users.js`): a deletion goes by that list, and a test fails when one is missing. `account.flisk.si` asks for a copy or a deletion at `/person-data` (connectors ADR 0136), with a key from flisk-sh/secrets.
+The users are in one Durable Object with its own SQLite, in the EU (connectors ADR 0144). `src/schema.js` has the tables, and the object runs it when it starts. A table with a user id must be in `PERSONAL_TABLES` (`src/users.js`): a deletion goes by that list, and a test fails when one is missing. The only admin of a team cannot be deleted before somebody else is an admin. `account.flisk.si` asks for a copy or a deletion at `/person-data` (connectors ADR 0136), with a key from flisk-sh/secrets.
 
 `src/person-data.js` comes from flisk-sh/gel and `src/service-jwt.js` from flisk-sh/connectors (`bun run sync`). Do not edit them here.

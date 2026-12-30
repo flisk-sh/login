@@ -24,6 +24,10 @@ PUBLIC_ORIGIN = "https://login.flisk.si"
 # The public half of SIGNING_KEY (raw, base64url). Sites check tokens with it; it is not secret.
 PUBLIC_KEY = "g_3cGlqaMDf4mM4Bgfv8EO6js7yW_bcSW7cOUpSwLc0"
 
+# The GitHub number of the person who gets the first team, Flisk, as its admin (connectors ADR 0176). It is made when Account or
+# Analytics first asks for their teams, and only while there is no team at all. They invite the others on account.flisk.si/teams.
+FIRST_TEAM_ADMIN = "24225497"
+
 [[routes]]
 pattern = "login.flisk.si"
 custom_domain = true

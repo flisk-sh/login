@@ -1,5 +1,6 @@
 import { accountsBody, accountsCookie, newSecret, secretsOf } from './accounts.js';
 import { personRoutes } from './person.js';
+import { teamRoutes } from './team-routes.js';
 import { signToken } from './token.js';
 import { onBlockList, usersOf } from './users.js';
 import { ICON_SVG } from './icon.js';
@@ -97,10 +98,20 @@ function accountsPage(o, cookies) {
 
 // Who has this GitHub number now, and when the account was made. A name can pass to someone else while an account waits in the
 // list, so the name from the last sign-in is never put in a token. null when GitHub does not say.
+const githubHeaders = (env) => ({ authorization: `Basic ${btoa(`${env.GITHUB_CLIENT_ID}:${env.GITHUB_CLIENT_SECRET}`)}`, 'user-agent': 'flisk-login', accept: 'application/vnd.github+json' });
 async function githubNow(env, id, fetchImpl) {
-  const headers = { authorization: `Basic ${btoa(`${env.GITHUB_CLIENT_ID}:${env.GITHUB_CLIENT_SECRET}`)}`, 'user-agent': 'flisk-login', accept: 'application/vnd.github+json' };
+  const headers = githubHeaders(env);
   const gh = await (async () => fetchImpl(`https://api.github.com/user/${id}`, { headers, signal: AbortSignal.timeout(5000) }))().then((r) => (r.ok ? r.json() : null)).catch(() => null);
   return String(gh?.id) === String(id) && typeof gh.login === 'string' && GITHUB_NAME.test(gh.login) ? gh : null;
+}
+
+// Whom a GitHub name belongs to now, for an invitation to a team: { id, login }, or { error: status }. Only a person can be in a team.
+async function githubNamed(env, name, fetchImpl) {
+  const res = await (async () => fetchImpl(`https://api.github.com/users/${name}`, { headers: githubHeaders(env), signal: AbortSignal.timeout(5000) }))().catch(() => null);
+  if (!res?.ok) return { error: res?.status === 404 ? 404 : 502 };
+  const gh = await res.json().catch(() => null);
+  if (gh?.type !== 'User') return { error: gh?.type ? 404 : 502 };
+  return Number.isSafeInteger(gh.id) && typeof gh.login === 'string' && GITHUB_NAME.test(gh.login) ? { id: gh.id, login: gh.login } : { error: 502 };
 }
 
 // A press on the list: use an account, take one off the list, or all of them, here or in every browser.
@@ -145,6 +156,8 @@ export async function handle(req, env, deps = {}) {
 
   const asked = await personRoutes(req, env, now);
   if (asked) return asked;
+  const team = await teamRoutes(req, env, { now, findName: (name) => githubNamed(env, name, fetchImpl) });
+  if (team) return team;
 
   if (url.pathname === '/key') return ok(env.PUBLIC_KEY || '', 200, 'text/plain', 'public, max-age=300');
   if (url.pathname === '/') {
