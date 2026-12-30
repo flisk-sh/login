@@ -29,7 +29,43 @@ CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id);
 CREATE INDEX IF NOT EXISTS sessions_expires ON sessions (expires);
 -- A user who asked for more than 20 accounts in one browser (ADR 0163). Written by hand, see README.md.
 CREATE TABLE IF NOT EXISTS account_limits (user_id TEXT PRIMARY KEY, accounts INTEGER NOT NULL);
--- For DELETE /person-data only: each token works once, and account cannot delete many people at once. Both are emptied after an hour.
+-- Teams (ADR 0176). A thing in another service can belong to a team; these say who is in it. The rules are in teams.js.
+CREATE TABLE IF NOT EXISTS teams (
+  id TEXT PRIMARY KEY,           -- team_ and 128 random bits. Never reused
+  name TEXT NOT NULL,            -- shown on pages. Never used to find or allow anything
+  created INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS team_members (
+  team_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  role TEXT NOT NULL,            -- member or admin
+  added_by TEXT NOT NULL,        -- the id of the user who invited them. Empty when that user was deleted
+  created INTEGER NOT NULL,
+  PRIMARY KEY (team_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS team_members_user ON team_members (user_id);
+-- An invitation is for GitHub's number, because a name can pass to someone else. The person may have no Flisk user yet.
+CREATE TABLE IF NOT EXISTS team_invites (
+  team_id TEXT NOT NULL,
+  provider TEXT NOT NULL,        -- github
+  subject TEXT NOT NULL,         -- GitHub's number, looked up when the admin typed the name
+  handle TEXT NOT NULL,          -- that name, to show the invitation
+  role TEXT NOT NULL,
+  invited_by TEXT NOT NULL,      -- a user id. Empty when that user was deleted
+  expires INTEGER NOT NULL,      -- 14 days
+  PRIMARY KEY (team_id, provider, subject)
+);
+-- Who changed what in a team, for 90 days (ADR 0141, part 4).
+CREATE TABLE IF NOT EXISTS team_changes (
+  team_id TEXT NOT NULL,
+  at INTEGER NOT NULL,
+  user_id TEXT NOT NULL,         -- who did it
+  what TEXT NOT NULL,            -- invite, uninvite, role, remove, leave, accept or decline
+  subject TEXT NOT NULL,         -- whom it was about: GitHub's number
+  name TEXT,                     -- their GitHub name then, as the person may have no Flisk user
+  role TEXT
+);
+-- Each token of DELETE /person-data and POST /teams works once, and account cannot delete many people at once. Both are emptied after an hour.
 CREATE TABLE IF NOT EXISTS used_tokens (jti TEXT PRIMARY KEY, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS recent_deletes (github_id INTEGER PRIMARY KEY, at INTEGER NOT NULL);
 `;

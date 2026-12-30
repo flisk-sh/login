@@ -11,12 +11,17 @@ When you sign in with GitHub, Flisk Login keeps one user for you in its database
 - when your user was made, and the day you last signed in
 - for each browser where you signed in: when that was, and a code made from the secret in that browser's cookie. The code cannot open anything
 - if you asked us for more than 20 accounts in one browser: the number you may have
+- if you are in a team: which one, your role in it, since when, and who added you
+- if somebody invites you to a team: your GitHub name and number, the role, and who invited you. This can happen before you ever signed in. It ends after 14 days, when you accept or decline, or when the admin who invited you stops being one
+- what you changed in a team, and what others changed about you in it, for 90 days
 
 It stores no email address, no GitHub token, no IP address and no name of your device. We need these rows to know that it is you when you come back.
 
 **How long:** until you delete your data, or until you have not signed in for 24 months. We have no email address of yours, so we cannot warn you before that. What we keep for a browser ends 30 days after you signed in there, or when you take the account off the list.
 
 When you delete your data, your GitHub number and a used one-time code stay for an hour or until the next sign-in of anybody after that. They stop a mistake from deleting many people at once.
+
+If you are the only person in a team, the team is deleted with you. If others are in it and you are its only admin, make somebody else an admin before you delete your data. A team without an admin could not remove anybody any more.
 
 If we block an account, its GitHub number is also on our block list, until we end the block. It stays there when you delete your data, so that a deletion does not end a block.
 
@@ -33,6 +38,9 @@ On [account.flisk.si/your-data](https://account.flisk.si/your-data), or write to
 
 - When you pick an account from the list, we ask GitHub which name belongs to its number now. Your browser loads the pictures in the list from GitHub.
 - GitHub signs you in. We ask it for no permission beyond who you are, and throw its token away at once.
+- The other people in your team see your GitHub name, your role and since when you are in the team. Its admins also see open invitations and the last 100 changes of 90 days.
+- Flisk services where a team can have things, such as [Analytics](https://analytics.flisk.si), ask us which teams you are in and with which role.
+- When an admin invites somebody, we ask GitHub which number belongs to that name.
 - Cloudflare runs this service and its database.
 - The site you came from gets your GitHub name and number, in a signed note that is valid for 60 seconds and for that site only.
 - Visits are counted without cookies by Flisk Analytics (`flisk.sh/a.js`), as the shared page says.

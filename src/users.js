@@ -1,6 +1,7 @@
 // The Flisk user behind a sign-in (flisk-sh/connectors ADR 0137). A person is found by the provider's own id, never by a name:
 // a name can pass to someone else. login is the only service that writes here.
 import { ACCOUNTS, DAYS, MOST_ACCOUNTS } from './accounts.js';
+import { forgetInTeams, forgetOldTeams, onlyAdminOf, teamRows } from './teams.js';
 
 const HOUR = 3600_000;
 
@@ -9,8 +10,9 @@ export const usersOf = (env) => env.USERS.jurisdiction('eu').getByName('users');
 
 // Is this GitHub number on the block list? BLOCKED_GITHUB_IDS (a Worker secret, numbers separated by commas) is part of the Worker
 // itself, so a block does not depend on the users' database. An entry that is not a number blocks nobody, so it is logged.
+export const blockList = (env) => String(env.BLOCKED_GITHUB_IDS || '').split(/[\s,]+/).filter(Boolean);
 export function onBlockList(id, env) {
-  const list = String(env.BLOCKED_GITHUB_IDS || '').split(/[\s,]+/).filter(Boolean);
+  const list = blockList(env);
   const bad = list.filter((entry) => !/^[1-9]\d*$/.test(entry)).length;
   if (bad) console.error('block_list_bad_entries', bad);
   return list.includes(String(id));
@@ -29,7 +31,7 @@ const newId = () => `usr_${[...crypto.getRandomValues(new Uint8Array(16))].map((
 
 // Every table with rows of a user, and the column with the user id. A deletion goes by this list, `users` last, and
 // test/users.test.js fails when a table in schema.js is missing from it.
-export const PERSONAL_TABLES = [['sessions', 'user_id'], ['account_limits', 'user_id'], ['identities', 'user_id'], ['users', 'id']];
+export const PERSONAL_TABLES = [['sessions', 'user_id'], ['account_limits', 'user_id'], ['team_members', 'user_id'], ['team_changes', 'user_id'], ['identities', 'user_id'], ['users', 'id']];
 
 const find = (db, provider, subject) => db.prepare('SELECT u.id, u.name, u.state, u.last_day, i.handle FROM identities i JOIN users u ON u.id = i.user_id WHERE i.provider = ? AND i.subject = ?').bind(provider, subject).first();
 
@@ -59,6 +61,7 @@ export async function userAt(db, { provider, subject, handle }, now) {
 const forgetOld = (db, now) => db.batch([
   ...['used_tokens', 'recent_deletes'].map((t) => db.prepare(`DELETE FROM ${t} WHERE at <= ?`).bind(now - HOUR)),
   db.prepare('DELETE FROM sessions WHERE expires <= ?').bind(now),
+  ...forgetOldTeams(db, now),
 ]);
 
 const marks = (list) => list.map(() => '?').join(', ');
@@ -108,7 +111,7 @@ export async function endSessions(db, hashes) {
 // What login keeps about the person with this GitHub id.
 export async function readPerson(db, githubId) {
   const user = await find(db, 'github', String(githubId));
-  if (!user) return { user: null };
+  if (!user) return { user: null, ...(await teamRows(db, githubId)) };
   const { created } = await db.prepare('SELECT created FROM users WHERE id = ?').bind(user.id).first();
   const { results } = await db.prepare('SELECT provider, subject, handle, created FROM identities WHERE user_id = ?').bind(user.id).all();
   const { results: open } = await db.prepare('SELECT signed_in, expires FROM sessions WHERE user_id = ? ORDER BY signed_in').bind(user.id).all();
@@ -118,12 +121,20 @@ export async function readPerson(db, githubId) {
     ways_to_sign_in: results.map((i) => ({ provider: i.provider, id: i.subject, name: i.handle, added: new Date(i.created).toISOString() })),
     signed_in_browsers: open.map((s) => ({ since: new Date(s.signed_in).toISOString(), until: new Date(s.expires).toISOString() })),
     ...(more && { accounts_allowed: more.accounts }),
+    ...(await teamRows(db, githubId, user.id)),
   };
 }
 
-export async function deletePerson(db, githubId) {
+// Answers { onlyAdmin: [team names] } and deletes nothing while a team would be left without an admin. A blocked person is no
+// admin any more, so nothing waits for them.
+export async function deletePerson(db, githubId, blocked = []) {
   const user = await find(db, 'github', String(githubId));
-  if (user) await db.batch(PERSONAL_TABLES.map(([table, column]) => db.prepare(`DELETE FROM ${table} WHERE ${column} = ?`).bind(user.id)));
+  const onlyAdmin = user && user.state === 'active' && !blocked.includes(String(githubId)) ? await onlyAdminOf(db, user.id, blocked) : [];
+  if (onlyAdmin.length) return { onlyAdmin };
+  await db.batch([
+    ...forgetInTeams(db, githubId, user?.id),
+    ...(user ? PERSONAL_TABLES.map(([table, column]) => db.prepare(`DELETE FROM ${table} WHERE ${column} = ?`).bind(user.id)) : []),
+  ]);
 }
 
 export const firstUse = async (db, jti, now) => !!(await db.prepare('INSERT INTO used_tokens (jti, at) VALUES (?, ?) ON CONFLICT(jti) DO NOTHING RETURNING jti').bind(jti, now).first());
