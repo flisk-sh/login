@@ -27,7 +27,7 @@ If we block an account, its GitHub number is also on our block list, until we en
 
 ## Get a copy, or delete it
 
-On [account.flisk.si/your-data](https://account.flisk.si/your-data), or write to [hello@flisk.sh](mailto:hello@flisk.sh). Copies in Cloudflare's backups cannot be deleted one by one. They expire by themselves within 30 days.
+On [account.flisk.si/your-data](https://account.flisk.si/your-data), or write to [hello@flisk.si](mailto:hello@flisk.si). Copies in Cloudflare's backups cannot be deleted one by one. They expire by themselves within 30 days.
 
 ## Cookies
 
@@ -51,4 +51,4 @@ The typeface, Flisk Sans, loads from GitHub (raw.githubusercontent.com, with its
 
 ## Contact
 
-[hello@flisk.sh](mailto:hello@flisk.sh)
+[hello@flisk.si](mailto:hello@flisk.si)
