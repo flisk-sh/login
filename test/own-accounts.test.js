@@ -333,7 +333,7 @@ describe('login.flisk.si/manage', () => {
       const nonce = /script-src 'nonce-([^']+)'/.exec(csp)[1];
       expect(csp).toContain("default-src 'none'");
       expect(csp).toContain("frame-ancestors 'none'");
-      expect([...(await res.text()).matchAll(/<script([^>]*)>/g)].map((m) => m[1])).toEqual([` nonce="${nonce}"`]);
+      expect((await res.text()).split('<script').slice(1).map((part) => part.split('>')[0])).toEqual([` nonce="${nonce}"`]);
     }
   });
 });
