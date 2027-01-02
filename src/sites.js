@@ -6,15 +6,17 @@
 //   switching    the person sees "Switch account"
 //   list         "Switch account" opens login's own list of accounts, not GitHub's picker (src/accounts.js). Only for a site that never
 //                asks for a recent sign-in, or that reads auth_time from the token: a pick is not a new sign-in
+//   donePath     the one page of the site that a person may be sent back to. Another page may redirect to another host, and would take
+//                the sign-in along. The daily check compares it with what the site asks for
 //   needsGithub  the site cannot work for an account without GitHub
 //   note         what a person should know, or ''
-const site = (name, url, signIn, more = {}) => ({ name, url, signIn, picker: signIn !== null, switching: false, list: false, needsGithub: false, note: '', ...more });
+const site = (name, url, signIn, more = {}) => ({ name, url, signIn, picker: signIn !== null, switching: false, list: false, donePath: '/auth/done', needsGithub: false, note: '', ...more });
 
 export const SITES = [
   site('Platform', 'https://platform.flisk.si', '/auth/start', { switching: true, list: true }),
   site('Business', 'https://business.flisk.si', '/auth/start', { switching: true, list: true }),
   site('Ship', 'https://ship.flisk.si', '/auth/start', { switching: true, list: true, needsGithub: true }),
-  site('Account', 'https://account.flisk.si', '/auth/start', { switching: true, list: true }),
+  site('Account', 'https://account.flisk.si', '/auth/start', { switching: true, list: true, donePath: '/auth' }),
   site('Ads', 'https://partners.flisk.si', '/auth/start', { switching: true, list: true }),
   site('Analytics', 'https://analytics.flisk.si', '/auth/start', { switching: true, list: true }),
   site('Chat', 'https://chat.flisk.si', '/auth/start', { switching: true, list: true }),
@@ -44,6 +46,9 @@ const KNOWN = new Set([...SITES.filter((s) => s.signIn).map((s) => s.url), ...ON
 
 /** Is this origin on the list? Companies outside Flisk are in CLIENT_ORIGINS, which index.js checks. */
 export const isListed = (origin) => KNOWN.has(origin);
+
+/** May a sign-in go back to this page (a URL)? A site with a sign-in address takes it on one page only. The other places have no such rule yet. */
+export const isReturnPage = (to) => SITES.every((s) => s.url !== to.origin || !s.signIn || s.donePath === to.pathname);
 
 /** Does "Switch account" on this site open login's own list? */
 export const showsList = (origin) => SITES.some((s) => s.list && s.url === origin);
