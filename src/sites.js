@@ -7,7 +7,8 @@
 //   list         "Switch account" opens login's own list of accounts, not GitHub's picker (src/accounts.js). Only for a site that never
 //                asks for a recent sign-in, or that reads auth_time from the token: a pick is not a new sign-in
 //   oidc         the site signs in with OpenID Connect (src/oidc.js), so "Sign out everywhere" ends it. Set it when the site has moved
-//   donePath     where an oidc site takes the code: /auth/done, unless its fliskSession() says another donePath
+//   donePath     the one page of the site that a person may be sent back to. Another page may redirect to another host, and would take
+//                the sign-in along. The daily check compares it with what the site asks for
 //   anyAccount   the site keeps everything under the Flisk user id, and can download and delete it by that id, so an account without
 //                GitHub works there. Needs oidc, and ACCOUNT_KINDS in wrangler.toml
 //   needsGithub  the site cannot work for an account without GitHub
@@ -49,6 +50,9 @@ const KNOWN = new Set([...SITES.filter((s) => s.signIn).map((s) => s.url), ...ON
 
 /** Is this origin on the list? Companies outside Flisk are in CLIENT_ORIGINS, which index.js checks. */
 export const isListed = (origin) => KNOWN.has(origin);
+
+/** May a sign-in go back to this page (a URL)? A site with a sign-in address takes it on one page only. The other places have no such rule yet. */
+export const isReturnPage = (to) => SITES.every((s) => s.url !== to.origin || !s.signIn || s.donePath === to.pathname);
 
 /** Does "Switch account" on this site open login's own list? */
 export const showsList = (origin) => SITES.some((s) => (s.list || s.oidc) && s.url === origin);

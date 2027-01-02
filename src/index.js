@@ -7,7 +7,7 @@ import { signToken } from './token.js';
 import { onBlockList, usersOf } from './users.js';
 import { ICON_SVG } from './icon.js';
 import { HEAD, page } from './look.js';
-import { homeBody, SITES, isListed, showsList, sitesBody } from './sites.js';
+import { homeBody, SITES, isListed, isReturnPage, showsList, sitesBody } from './sites.js';
 import { PRIVATE_CSP, withSecurityHeaders } from './security-headers.js';
 
 const enc = new TextEncoder();
@@ -271,6 +271,7 @@ ${SITES.filter((s) => s.signIn).map((s) => `- [${s.name}](${s.url}/)`).join('\n'
   if (url.pathname === '/start') {
     const back = allowedReturn(url.searchParams.get('return'), env);
     if (!back) return fail('that return address is not a Flisk site');
+    if (!isReturnPage(back)) { console.error('not_the_return_page', back.origin, back.pathname.slice(0, 100)); return fail('that return address is not the sign-in page of the site'); }
     // Only logged for now. When the log stays empty, a site that is not on the list is refused here (flisk-sh/connectors ADR 0163).
     if (back.hostname !== 'localhost' && back.hostname !== '127.0.0.1' && !isListed(back.origin) && !clientOrigins(env).includes(back.origin)) console.error('site_not_on_list', back.origin);
     if (!env.GITHUB_CLIENT_ID || !env.STATE_SECRET) return fail('login is not set up yet');

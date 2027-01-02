@@ -110,7 +110,7 @@ describe('sign-in flow', () => {
   });
   test('/start refuses a stranger as return address and when login is not set up', async () => {
     expect((await get('/start?return=https://evil.com/')).status).toBe(400);
-    expect((await get('/start?return=https://grow.flisk.si/', { ...env, GITHUB_CLIENT_ID: '' })).status).toBe(400);
+    expect((await get('/start?return=https://grow.flisk.si/auth/done', { ...env, GITHUB_CLIENT_ID: '' })).status).toBe(400);
   });
   test('a good sign-in comes back to the site with a token for that site only', async () => {
     const r = await signIn('https://grow.flisk.si/auth/done?next=%2Fme');
@@ -125,7 +125,7 @@ describe('sign-in flow', () => {
   test('only a Flisk site hears when GitHub made the account', async () => {
     const e = { ...env, CLIENT_ORIGINS: 'https://app.acme.com' };
     const createdAt = async (site) => {
-      const s = await get('/start?return=' + encodeURIComponent(`${site}/auth`), e);
+      const s = await get('/start?return=' + encodeURIComponent(`${site}/auth/done`), e);
       const state = new URL(s.headers.get('location')).searchParams.get('state');
       const user = async (url, init) => (new URL(url).hostname === 'api.github.com' ? Response.json({ login: 'ana', id: 7, created_at: '2020-01-02T03:04:05Z' }) : github('ana')(url, init));
       const r = await get(`/callback?code=c&state=${state}`, e, { fetch: user }, s.headers.get('set-cookie').split(';')[0]);
@@ -149,7 +149,7 @@ describe('sign-in flow', () => {
     expect(await verifyToken(token, keys.publicKey, 'https://code.flisk.si')).toEqual({ login: 'odykyi', id: 4242 });
   });
   test('login only signs in: it asks GitHub for no scope, and connects no other service', async () => {
-    const back = encodeURIComponent('https://chat.flisk.si/x');
+    const back = encodeURIComponent('https://chat.flisk.si/auth/done');
     expect(new URL((await get(`/start?return=${back}`)).headers.get('location')).searchParams.has('scope')).toBe(false);
     for (const connect of ['thor', 'github-read', 'commerce-storefront', '']) {
       const r = await get(`/start?connect=${connect}&return=${back}`, { ...env, THOR_CONNECT: '1' });
@@ -173,7 +173,7 @@ describe('sign-in flow', () => {
     expect(r.headers.get('referrer-policy')).toBe('no-referrer');
   });
   test('wrong state, missing cookie or a forged cookie is refused', async () => {
-    const s = await get('/start?return=' + encodeURIComponent('https://grow.flisk.si/'));
+    const s = await get('/start?return=' + encodeURIComponent('https://grow.flisk.si/auth/done'));
     const cookie = s.headers.get('set-cookie').split(';')[0];
     expect((await get('/callback?code=c&state=wrong', env, { fetch: github('x') }, cookie)).status).toBe(400);
     expect((await get('/callback?code=c&state=wrong', env, { fetch: github('x') })).status).toBe(400);
@@ -181,14 +181,14 @@ describe('sign-in flow', () => {
     expect((await get('/callback?code=c&state=x', env, { fetch: github('x') }, forged)).status).toBe(400);
   });
   test('GitHub refusing the code, or a strange name, gives no token', async () => {
-    const s = await get('/start?return=' + encodeURIComponent('https://grow.flisk.si/'));
+    const s = await get('/start?return=' + encodeURIComponent('https://grow.flisk.si/auth/done'));
     const state = new URL(s.headers.get('location')).searchParams.get('state');
     const cookie = s.headers.get('set-cookie').split(';')[0];
     expect((await get(`/callback?code=c&state=${state}`, env, { fetch: async () => Response.json({ error: 'bad_code' }) }, cookie)).status).toBe(400);
-    expect((await signIn('https://grow.flisk.si/', 'a b<script>')).status).toBe(400);
+    expect((await signIn('https://grow.flisk.si/auth/done', 'a b<script>')).status).toBe(400);
   });
   test('a missing SIGNING_KEY fails the sign-in cleanly instead of throwing', async () => {
-    const s = await get('/start?return=' + encodeURIComponent('https://grow.flisk.si/'));
+    const s = await get('/start?return=' + encodeURIComponent('https://grow.flisk.si/auth/done'));
     const state = new URL(s.headers.get('location')).searchParams.get('state');
     const cookie = s.headers.get('set-cookie').split(';')[0];
     const r = await get(`/callback?code=c&state=${state}`, { ...env, SIGNING_KEY: '' }, { fetch: github('odykyi') }, cookie);
@@ -203,7 +203,7 @@ describe('sign-in flow', () => {
     expect(cache).toContain('public');
     expect(Number(/max-age=(\d+)/.exec(cache)[1])).toBeGreaterThanOrEqual(300);
     expect(await key.text()).toBe(keys.publicKey);
-    for (const path of ['/', '/start?return=https://grow.flisk.si/', '/callback?code=c&state=x', '/start?return=https://evil.com/']) {
+    for (const path of ['/', '/start?return=https://grow.flisk.si/auth/done', '/callback?code=c&state=x', '/start?return=https://evil.com/']) {
       expect((await get(path)).headers.get('cache-control')).toBe('no-store');
     }
   });

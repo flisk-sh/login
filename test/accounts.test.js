@@ -284,7 +284,7 @@ describe('who can use the list', () => {
   test('nobody may frame the page, its address goes to nobody, and it counts no visit', async () => {
     await signIn('ann', 7, Date.now());
     const cookie = Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ');
-    const res = await worker.fetch(new Request(`${ORIGIN}/start?prompt=select_account&return=${encodeURIComponent(`${CHAT}/`)}`, { headers: { cookie } }), env);
+    const res = await worker.fetch(new Request(`${ORIGIN}/start?prompt=select_account&return=${encodeURIComponent(`${CHAT}/auth/done`)}`, { headers: { cookie } }), env);
     expect(res.status).toBe(200);
     expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
     expect(res.headers.get('referrer-policy')).toBe('same-origin');
