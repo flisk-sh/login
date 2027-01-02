@@ -12,6 +12,17 @@ Secrets: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `SIGNING_KEY`, `STATE_SECRE
    Opt in with `&post=1` on `/start` and the token arrives in a POST form body (field `flisk_token`) instead of the URL, so it never sits in a log or the history. The return page must accept a POST. Without `post=1` nothing changes.
 4. The site checks it with the public key (`GET https://login.flisk.si/key`, cacheable) and never holds a secret. See `verifyToken` in `src/token.js`.
 
+### With OpenID Connect
+
+For Flisk's own sites, one after the other ([connectors ADR 0140](https://github.com/flisk-sh/connectors/blob/main/docs/adr/0140-login-speaks-openid-connect.md)). `/start` stays until the last one has moved. A site can use it once its line in `src/sites.js` says `oidc: true`.
+
+1. `GET /authorize` with `client_id` (the site's origin), `redirect_uri` (a page of it), `state`, `nonce`, `scope=openid`, `response_type=code` and a PKCE `code_challenge` (`S256`). `prompt` and `login_hint` work as below. A person with one account in this browser goes straight back.
+2. `POST /token` changes the code for an ID token and an access token. A code works once, for 60 seconds.
+3. `POST /introspect` with the access token and `client_id` says whether the session is still open ([RFC 7662](https://www.rfc-editor.org/rfc/rfc7662)). The access token opens nothing else. An answer that is not `200` is a fault here, not a sign-out.
+4. `POST /revoke` ends the session when the person signs out of the site.
+
+`sub` is the Flisk user id. `github_id` and `github_login` are there only for a person with GitHub. No site has a secret: PKCE and the exact origin do that work. Addresses and key: `/.well-known/openid-configuration` and `/jwks`.
+
 ### Switch accounts
 
 Optional parameters on `/start`, with their OpenID Connect names ([connectors ADR 0133](https://github.com/flisk-sh/connectors/blob/main/docs/adr/0133-switch-accounts.md)):
@@ -28,7 +39,7 @@ Every sign-in adds the account to a list in this browser, 20 at most, for 30 day
 
 **A pick is not a new sign-in.** The token's `auth_time` (seconds) is when the person last came back from GitHub. A site that asks for a recent sign-in must use `auth_time`, not the moment the token arrived, before it gets `list: true`.
 
-Taking an account off the list does not end a site where it is open. "Sign out of them in every browser" also empties the lists on the person's other computers. Ending the sites too needs the session check of connectors ADR 0138, which is not built.
+Taking an account off the list does not end a site where it is open. "Sign out of them in every browser" also empties the lists on the person's other computers. It also ends the sites with `oidc: true`, as soon as they ask `/introspect`. The other sites stay open until the person signs out there.
 
 **More than 20.** The page links to flisk.si/contact. To raise the number for a person, up to 50, run this on the `Users` object `users` in Cloudflare's Data Studio, with their GitHub number:
 
@@ -75,7 +86,7 @@ Only one team exists for now: Flisk, made for the person in `FIRST_TEAM_ADMIN` (
 
 ## Files
 
-`src/index.js` routes (`/start`, `/callback`, `/accounts`, `/key`), `src/accounts.js` the list of accounts, `src/users.js` and `src/users-object.js` the users, `src/teams.js` and `src/team-routes.js` the teams, `src/token.js` identity tokens, `src/security-headers.js`, `test/`.
+`src/index.js` routes (`/start`, `/callback`, `/accounts`, `/key`), `src/accounts.js` the list of accounts, `src/oidc.js` OpenID Connect, `src/site-sessions.js` the sites a person opened, `src/users.js` and `src/users-object.js` the users, `src/teams.js` and `src/team-routes.js` the teams, `src/token.js` identity tokens, `src/security-headers.js`, `test/`.
 
 ## The database
 

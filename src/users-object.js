@@ -2,6 +2,7 @@
 // can call it. The rules are in users.js.
 import { DurableObject } from 'cloudflare:workers';
 import { SCHEMA } from './schema.js';
+import { addCode, endSiteSession, siteSession, useCode } from './site-sessions.js';
 import { changeTeam, teamAt, teamsOf } from './teams.js';
 import { accountsOf, blockList, countDelete, deletePerson, endSessions, endUsers, firstUse, readPerson, recentDeletes, signInAt, sqlDb, userAt } from './users.js';
 
@@ -16,6 +17,10 @@ export class Users extends DurableObject {
   accountsOf(hashes, now) { return accountsOf(this.db, hashes, now); }
   endSessions(hashes) { return endSessions(this.db, hashes); }
   endUsers(ids) { return endUsers(this.db, ids); }
+  addCode(code, now) { return addCode(this.db, code, now); }
+  useCode(hash, asked, now) { return useCode(this.db, hash, asked, now); }
+  siteSession(tokenHash, now) { return siteSession(this.db, tokenHash, now); }
+  endSiteSession(tokenHash, site) { return endSiteSession(this.db, tokenHash, site); }
   readPerson(githubId) { return readPerson(this.db, githubId); }
   deletePerson(githubId) { return deletePerson(this.db, githubId, blockList(this.env)); }
   teamsOf(githubId, now, firstAdmin) { return teamsOf(this.db, githubId, now, firstAdmin); }
