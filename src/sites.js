@@ -35,7 +35,7 @@ export const SITES = [
   site('Search', 'https://search.flisk.si', '/auth/start', { switching: true, list: true }),
   site('Traces', 'https://traces.flisk.si', '/auth/start', { switching: true, list: true, note: "Flisk's own people only" }),
   site('Voto', 'https://voto.flisk.si', '/auth/start', { switching: true, list: true }),
-  site('Publish', 'https://publish.flisk.si', null, { needsGithub: true, note: 'GitHub sign-in of its own' }),
+  site('Publish', 'https://publish.flisk.si', null, { needsGithub: true, note: 'Signs in through Flisk Login, for one hour at a time' }),
   site('Tools', 'https://tools.flisk.si', null, { needsGithub: true, note: 'Signs in through Publish' }),
   site('Diagram', 'https://diagram.flisk.si', null, { needsGithub: true, note: 'GitHub sign-in of its own' }),
   site('Code', 'https://code.flisk.si', null, { note: 'A sign-in page of its own' }),
