@@ -113,9 +113,11 @@ export async function startSession(db, user, { hashes, hash }, now) {
   return { ...user, hashes: kept };
 }
 
-// Signs these users out everywhere, such as after a stolen computer: the list of every browser, and every site that asks login (ADR 0138).
+// Signs these users and their agents out everywhere, such as after a stolen computer: the list of every browser, and every site that asks
+// login (ADR 0138). ids: people only, 50 at most, because the database takes 100 values in one question.
 export async function endUsers(db, ids) {
-  if (ids.length) await db.batch(['sessions', 'site_sessions', 'codes'].map((t) => db.prepare(`DELETE FROM ${t} WHERE user_id IN (${marks(ids)})`).bind(...ids)));
+  const list = ids.map((_, i) => `?${i + 1}`).join(', ');
+  if (ids.length) await db.batch(['sessions', 'site_sessions', 'codes'].map((t) => db.prepare(`DELETE FROM ${t} WHERE user_id IN (${list}) OR user_id IN (SELECT user_id FROM agents WHERE owner_id IN (${list}))`).bind(...ids)));
 }
 
 export async function endSessions(db, hashes) {
@@ -136,16 +138,17 @@ export async function readUser(db, id) {
   const own = await manageAt(db, id);
   const { results } = await db.prepare('SELECT provider, subject, handle, created FROM identities WHERE user_id = ?').bind(user.id).all();
   const { results: open } = await db.prepare('SELECT signed_in, expires FROM sessions WHERE user_id = ? ORDER BY signed_in').bind(user.id).all();
-  const { results: sites } = await db.prepare('SELECT site, created, expires FROM site_sessions WHERE user_id = ? ORDER BY created').bind(user.id).all();
+  const { results: sites } = await db.prepare('SELECT s.site, s.created, s.expires, u.name AS agent FROM site_sessions s LEFT JOIN agents a ON a.user_id = s.user_id LEFT JOIN users u ON u.id = a.user_id WHERE s.user_id = ?1 OR a.owner_id = ?1 ORDER BY s.created').bind(user.id).all();
+  const { results: opens } = await db.prepare('SELECT u.name, o.site, o.at FROM agent_opens o JOIN agents a ON a.user_id = o.user_id JOIN users u ON u.id = o.user_id WHERE a.owner_id = ? ORDER BY o.at').bind(user.id).all();
   const more = await db.prepare('SELECT accounts FROM account_limits WHERE user_id = ?').bind(user.id).first();
   return {
     user: { id: user.id, name: user.name, state: user.state, made: new Date(created).toISOString(), last_sign_in: user.last_day },
     ways_to_sign_in: results.map((i) => ({ provider: i.provider, id: i.subject, name: i.handle, added: new Date(i.created).toISOString() })),
     signed_in_browsers: open.map((s) => ({ since: new Date(s.signed_in).toISOString(), until: new Date(s.expires).toISOString() })),
-    ...(sites.length && { open_sites: sites.map((s) => ({ site: s.site, since: new Date(s.created).toISOString(), until: new Date(s.expires).toISOString() })) }),
+    ...(sites.length && { open_sites: sites.map((s) => ({ site: s.site, ...(s.agent && { agent: s.agent }), since: new Date(s.created).toISOString(), until: new Date(s.expires).toISOString() })) }),
     ...(more && { accounts_allowed: more.accounts }),
     ...(own.passkeys.length && { passkeys: own.passkeys.map((p) => ({ id: p.id, added: new Date(p.created).toISOString() })), recovery_codes_left: own.codes }),
-    ...(own.agents.length && { agents: own.agents, agents_opened: own.opens.map((o) => ({ agent: o.name, site: o.site, at: new Date(o.at).toISOString() })) }),
+    ...(own.agents.length && { agents: own.agents, agents_opened: opens.map((o) => ({ agent: o.name, site: o.site, at: new Date(o.at).toISOString() })) }),
   };
 }
 

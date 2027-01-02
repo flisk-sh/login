@@ -9,6 +9,7 @@ import { takesAnyAccount } from './sites.js';
 import { newId, onBlockList, usersOf } from './users.js';
 import { ALG_IDS, b64u, challengeIn, isSignedBy, readNewPasskey } from './webauthn.js';
 
+export const FULL = 'this browser has the most accounts we allow. Sign out of one in the list of a site first';
 const FRESH = 3600_000; // for a change to the account itself
 const KINDS = ['google', 'flisk', 'agent'];
 
@@ -57,6 +58,8 @@ async function tooMany(req, env) {
 // The list cookie after a sign-in, and where the person goes: on to the site, or to /manage while the account has no second way in.
 // A full list does not hold up a sign-in to a site, as with GitHub.
 async function signedIn(go, env, started, user, { secrets, fresh, now }) {
+  // Our own page shows only the accounts of the list, so there a full list is in the way.
+  if ((started.own || user.state === 'pending') && !user.hashes.includes(fresh.hash)) return go.fail(FULL, HEAD);
   const cookies = [accountsCookie([...secrets, fresh], user.hashes)];
   if (user.state === 'pending') return go.redirect('/manage', cookies);
   return go.sendBack(env, started, { gh: null, userId: user.id }, now, cookies, now);
@@ -139,6 +142,10 @@ async function recoverRoute(go, req, env, now) {
   const started = await go.startedBy(req, env);
   if (!started || started.state !== form?.get('state') || !anyAccount(env, started)) return go.fail('the sign-in expired', HEAD);
   const [secrets, fresh] = [await secretsOf(req), await newSecret()];
+  if (started.own) { // before the code is used up
+    const { accounts, limit } = await usersOf(env).accountsOf(secrets.map((s) => s.hash), now);
+    if (accounts.length >= limit) return go.fail(FULL, HEAD);
+  }
   const user = await usersOf(env).signInWithCode(await codeHash(form.get('code')), browserOf(secrets, fresh), now);
   if (user?.state === 'blocked') return go.fail('this account is blocked', HEAD);
   if (!user?.hashes) return go.fail('that code is wrong or was used before', HEAD);
@@ -207,7 +214,10 @@ async function manageRoute(go, req, env, now) {
       res.headers.set('content-disposition', 'attachment; filename="flisk-login.json"');
       return res;
     }
-    case 'delete': if (account.kind === 'github') break; await users.deleteUser(account.userId); return done('deleted');
+    case 'delete':
+      if (account.kind === 'github') break;
+      if ((await users.manageAt(account.userId)).agents.some((a) => a.state === 'blocked')) return go.fail('an agent account of yours is blocked. Write to us: flisk.si/contact', HEAD);
+      await users.deleteUser(account.userId); return done('deleted');
     default:
   }
   return go.fail('that press is not known', HEAD);

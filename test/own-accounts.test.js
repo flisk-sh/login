@@ -377,6 +377,8 @@ describe('an agent account', () => {
     env.USERS.raw.exec("UPDATE users SET state = 'blocked' WHERE name = 'Bot'");
     const res = await open('/manage', { form: { account: hash, do: 'remove-agent', agent: rows('agents')[0].user_id } });
     expect([res.status, rows('agents').length]).toEqual([400, 1]);
+    expect((await open('/manage', { form: { account: hash, do: 'delete' } })).status).toBe(400);
+    expect(rows('agents')).toHaveLength(1);
     expect(await (await open(ask({ prompt: 'select_account' }))).text()).toContain('. Blocked');
 
     jar = {};
@@ -386,6 +388,43 @@ describe('an agent account', () => {
     await open('/manage', { form: { account: rows('sessions').at(-1).id_hash, do: 'add-agent', name: 'Two' } });
     expect(rows('agents')).toHaveLength(1);
     expect((await open('/manage')).headers.get('location')).toBe('/manage/sign-in');
+  });
+
+  test('a copy has every time an agent was opened, and the sites where it is open', async () => {
+    const { hash } = await make();
+    await open('/manage', { form: { account: hash, do: 'add-agent', name: 'Bot' } });
+    for (let i = 0; i < 12; i++) await openAgent();
+    await claimsOf((await openAgent()).headers.get('location'));
+    const copy = await (await open('/manage', { form: { account: hash, do: 'copy' } })).json();
+    expect(copy.agents_opened).toHaveLength(13);
+    expect(copy.open_sites).toMatchObject([{ site: LEARN, agent: 'Bot' }]);
+  });
+
+  test('"everywhere" ends the agents too, also more than 100 of them', async () => {
+    const zoe = await make();
+    await open('/manage', { form: { account: zoe.hash, do: 'add-agent', name: 'Bot' } });
+    await claimsOf((await openAgent()).headers.get('location'));
+    const owner = rows('agents')[0].owner_id;
+    for (let i = 0; i < 110; i++) env.USERS.raw.exec(`INSERT INTO users (id, name, state, created, last_day) VALUES ('x${i}', 'x', 'active', 0, ''); INSERT INTO agents (user_id, owner_id, created) VALUES ('x${i}', '${owner}', 0)`);
+    const html = await (await open(ask({ prompt: 'select_account' }))).text();
+    await open('/accounts', { form: { state: stateOf(html), do: 'forget-everywhere' } });
+    expect([rows('sessions'), rows('site_sessions')]).toEqual([[], []]);
+  });
+
+  test('a full list: our own page says so, and no recovery code is used up', async () => {
+    const zoe = await make();
+    jar = {};
+    const eve = await make('Eve');
+    for (let i = 0; i < 10; i++) await open('/manage', { form: { account: eve.hash, do: 'add-agent', name: `Bot ${i}` } });
+    await make('Max');
+    for (let i = 0; i < 8; i++) await open('/manage', { form: { account: rows('sessions').at(-1).id_hash, do: 'add-agent', name: `Max ${i}` } });
+    const state = stateOf(await (await open('/manage/sign-in')).text());
+    const res = await open('/recover', { form: { state, code: zoe.codes[0] } });
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain('the most accounts we allow');
+    expect(rows('recovery_codes')).toHaveLength(30);
+    const gh = new URL(/href="(https:\/\/github\.com\/login\/oauth[^"]+)"/.exec(await (await open('/manage/sign-in')).text())[1].replaceAll('&amp;', '&'));
+    expect((await open(`/callback?code=c&state=${gh.searchParams.get('state')}`)).status).toBe(400);
   });
 
   test('ten for one owner; it counts in the list, goes with its owner, and nobody else can delete it', async () => {

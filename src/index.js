@@ -1,6 +1,6 @@
 import { accountsBody, accountsCookie, newSecret, secretsOf } from './accounts.js';
 import { newCode, oidcRoutes, readAuthorize, returnTo } from './oidc.js';
-import { anyAccount, canUse, kindsOf, ownRoutes, waysPage } from './own-routes.js';
+import { anyAccount, canUse, FULL, kindsOf, ownRoutes, waysPage } from './own-routes.js';
 import { personRoutes } from './person.js';
 import { teamRoutes } from './team-routes.js';
 import { signToken } from './token.js';
@@ -188,8 +188,9 @@ async function accountsRoute(req, env, now, fetchImpl) {
   if (['forget', 'forget-all', 'forget-everywhere'].includes(action)) {
     // An agent goes with its owner: its hash starts with the owner's.
     const gone = accounts.filter((a) => action !== 'forget' || a.hash === hash || a.hash.startsWith(`${hash}.`));
-    if (action === 'forget-everywhere') await users.endUsers(gone.map((a) => a.userId));
-    else await users.endSessions(gone.map((a) => a.hash));
+    const people = gone.filter((a) => a.kind !== 'agent');
+    if (action === 'forget-everywhere') await users.endUsers(people.map((a) => a.userId));
+    else await users.endSessions(people.map((a) => a.hash));
     const left = accounts.filter((a) => !gone.includes(a));
     const cookie = accountsCookie(secrets, left.map((a) => a.hash));
     if (!goesOn) return withCookies(ok(page(HEAD, 'Signed out · Flisk Login', '<h1>Signed out here</h1><p>Go back to the site to go on.</p>')), [cookie]);
@@ -321,6 +322,7 @@ ${SITES.filter((s) => s.signIn).map((s) => `- [${s.name}](${s.url}/)`).join('\n'
       console.error('blocked_user_not_on_block_list'); // Add them to BLOCKED_GITHUB_IDS too.
       return fail('this account is blocked');
     }
+    if (started.own && user && !user.hashes.includes(fresh.hash)) return fail(FULL, HEAD);
     return sendBack(env, started, { gh, userId: user?.id }, now, user?.hashes ? [accountsCookie([...secrets, fresh], user.hashes)] : [], now);
   }
 

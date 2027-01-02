@@ -108,7 +108,7 @@ export const agentOpened = (db, agentId, site, now) => db.batch([
 export async function manageAt(db, userId) {
   const passkeys = (await db.prepare('SELECT id, created FROM passkeys WHERE user_id = ? ORDER BY created, id').bind(userId).all()).results;
   const codes = (await db.prepare('SELECT COUNT(*) AS n FROM recovery_codes WHERE user_id = ?').bind(userId).first()).n;
-  const agents = (await db.prepare('SELECT a.user_id AS id, u.name FROM agents a JOIN users u ON u.id = a.user_id WHERE a.owner_id = ? ORDER BY a.created, a.user_id').bind(userId).all()).results;
+  const agents = (await db.prepare('SELECT a.user_id AS id, u.name, u.state FROM agents a JOIN users u ON u.id = a.user_id WHERE a.owner_id = ? ORDER BY a.created, a.user_id').bind(userId).all()).results;
   const opens = (await db.prepare('SELECT u.name, o.site, o.at FROM agent_opens o JOIN agents a ON a.user_id = o.user_id JOIN users u ON u.id = o.user_id WHERE a.owner_id = ? ORDER BY o.at DESC, o.rowid DESC LIMIT 10').bind(userId).all()).results;
   return { passkeys, codes, agents, opens };
 }
