@@ -6,11 +6,12 @@
 //   switching    the person sees "Switch account"
 //   list         "Switch account" opens login's own list of accounts, not GitHub's picker (src/accounts.js). Only for a site that never
 //                asks for a recent sign-in, or that reads auth_time from the token: a pick is not a new sign-in
+//   oidc         the site signs in with OpenID Connect (src/oidc.js), so "Sign out everywhere" ends it. Set it when the site has moved
 //   donePath     the one page of the site that a person may be sent back to. Another page may redirect to another host, and would take
 //                the sign-in along. The daily check compares it with what the site asks for
 //   needsGithub  the site cannot work for an account without GitHub
 //   note         what a person should know, or ''
-const site = (name, url, signIn, more = {}) => ({ name, url, signIn, picker: signIn !== null, switching: false, list: false, donePath: '/auth/done', needsGithub: false, note: '', ...more });
+const site = (name, url, signIn, more = {}) => ({ name, url, signIn, picker: signIn !== null, switching: false, list: false, oidc: false, donePath: '/auth/done', needsGithub: false, note: '', ...more });
 
 export const SITES = [
   site('Platform', 'https://platform.flisk.si', '/auth/start', { switching: true, list: true }),
@@ -38,8 +39,9 @@ export const SITES = [
   site('Code', 'https://code.flisk.si', null, { note: 'A sign-in page of its own' }),
 ];
 
-// Places that use login for one step and keep nobody signed in: an agent's consent page and the trial key.
-const ONE_STEP = ['https://connectors.flisk.si', 'https://flisk.sh'];
+// Places that use login for one step and keep nobody signed in: an agent's consent page, the trial key, and Publish, which gives the
+// page that asked (Tools, the roadmap) a session of one hour.
+const ONE_STEP = ['https://connectors.flisk.si', 'https://flisk.sh', 'https://publish.flisk.si'];
 // Sites that send a person here from a page of their own, so they have no signIn address for the daily check to open.
 const OWN_PAGE = ['https://code.flisk.si'];
 const KNOWN = new Set([...SITES.filter((s) => s.signIn).map((s) => s.url), ...ONE_STEP, ...OWN_PAGE]);
@@ -51,7 +53,7 @@ export const isListed = (origin) => KNOWN.has(origin);
 export const isReturnPage = (to) => SITES.every((s) => s.url !== to.origin || !s.signIn || s.donePath === to.pathname);
 
 /** Does "Switch account" on this site open login's own list? */
-export const showsList = (origin) => SITES.some((s) => s.list && s.url === origin);
+export const showsList = (origin) => SITES.some((s) => (s.list || s.oidc) && s.url === origin);
 
 const row = (s) => `<tr><th scope="row"><a href="${s.url}/">${s.name}</a></th><td>${s.signIn ? 'Yes' : 'No'}</td><td>${s.switching ? 'Yes' : 'Not yet'}</td><td>${[s.needsGithub ? 'Needs GitHub' : '', s.note].filter(Boolean).join('. ')}</td></tr>`;
 

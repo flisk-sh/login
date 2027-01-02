@@ -1,4 +1,5 @@
 import { accountsBody, accountsCookie, newSecret, secretsOf } from './accounts.js';
+import { newCode, oidcRoutes, readAuthorize, returnTo } from './oidc.js';
 import { personRoutes } from './person.js';
 import { teamRoutes } from './team-routes.js';
 import { signToken } from './token.js';
@@ -45,14 +46,17 @@ const stateCookie = (value, age) => `${COOKIE}=${value}; Path=/; HttpOnly; Secur
 const rand = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
 const fail = (why, head = PAGE) => ok(page(head, 'Flisk Login: sign-in failed', `<h1>Sign-in did not work</h1><p>The reason: ${why}. Go back to the site and try again.</p>`), 400);
 
-// The sign-in that this browser started at /start: { state, post, back }, or null when it is too old or not ours.
+// The sign-in that this browser started at /start: { state, post, back, ask }, or null when it is too old or not ours.
 async function startedBy(req, env) {
   const raw = cookieOf(req);
   const at = raw.lastIndexOf('.');
   const body = raw.slice(0, at);
   if (!raw || !env.STATE_SECRET || (await hmac(env.STATE_SECRET, body)) !== raw.slice(at + 1)) return null;
   const [state, flag, ...rest] = body.split('.');
-  return { state, post: flag === 'p', back: allowedReturn(decodeURIComponent(rest.join('.')), env) };
+  const about = decodeURIComponent(rest.join('.'));
+  if (flag !== 'o') return { state, post: flag === 'p', back: allowedReturn(about, env) };
+  const ask = JSON.parse(about); // ours: the signature was checked
+  return { state, post: false, back: allowedReturn(ask.u, env), ask };
 }
 
 function githubUrl(env, state, { prompt, hint } = {}) {
@@ -68,8 +72,23 @@ function githubUrl(env, state, { prompt, hint } = {}) {
 const withCookies = (res, cookies) => { for (const c of cookies) res.headers.append('set-cookie', c); return res; };
 const redirect = (location, cookies = []) => withCookies(new Response(null, { status: 302, headers: { location, 'cache-control': 'no-store' } }), cookies);
 
+// The cookie of a sign-in that starts now: { state, cookie }. flag: p or n for /start, o for /authorize.
+async function begin(env, flag, about) {
+  const state = rand();
+  const body = `${state}.${flag}.${encodeURIComponent(about)}`;
+  return { state, cookie: stateCookie(`${body}.${await hmac(env.STATE_SECRET, body)}`, 600) };
+}
+
 // Back to the site with a token that says who the person is. gh is GitHub's answer; authTime is when GitHub proved it, in ms.
-async function sendBack(env, { back, post }, gh, authTime, cookies, now) {
+// userId is the Flisk user. A site that came through /authorize gets a code, and cannot do without the user.
+async function sendBack(env, { back, post, ask }, { gh, userId }, authTime, cookies, now) {
+  if (ask) {
+    const code = userId && await newCode(env, ask, { userId, github: gh, authTime }, now).catch((e) => { console.error('code_not_saved', String(e?.message || e).slice(0, 200)); return null; });
+    if (!code) return fail('the users do not answer', HEAD);
+    const res = redirect(returnTo(ask.u, { code, state: ask.s }, env), [stateCookie('', 0), ...cookies]);
+    res.headers.set('referrer-policy', 'no-referrer');
+    return res;
+  }
   const created_at = back.hostname.endsWith('.flisk.si') && typeof gh.created_at === 'string' ? gh.created_at : undefined;
   const token = await signToken(env.SIGNING_KEY, { login: gh.login, id: gh.id, aud: back.origin, created_at, auth_time: Math.floor(authTime / 1000) }, now);
   const all = [stateCookie('', 0), ...cookies];
@@ -114,6 +133,34 @@ async function githubNamed(env, name, fetchImpl) {
   return Number.isSafeInteger(gh.id) && typeof gh.login === 'string' && GITHUB_NAME.test(gh.login) ? { id: gh.id, login: gh.login } : { error: 502 };
 }
 
+// The accounts of this browser. Without the database there are none, and GitHub's own picker does the job.
+async function accountsHere(req, env, now) {
+  const secrets = await secretsOf(req);
+  if (!secrets.length) return { accounts: [] };
+  return (async () => usersOf(env).accountsOf(secrets.map((s) => s.hash), now))().catch((e) => { console.error('accounts_not_read', String(e?.message || e).slice(0, 200)); return { accounts: [] }; });
+}
+
+// OpenID Connect (flisk-sh/connectors ADR 0140). Somebody with one account here goes straight back to the site; with more they choose.
+async function authorizeRoute(req, env, now, fetchImpl) {
+  if (req.method !== 'GET') return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET' } });
+  const query = new URL(req.url).searchParams;
+  if (!env.GITHUB_CLIENT_ID || !env.STATE_SECRET || !env.SIGNING_KEY) return fail('login is not set up yet');
+  const { bad, error, back, ask } = readAuthorize(query);
+  if (bad) return fail(bad);
+  const prompt = query.get('prompt') || '';
+  const refuse = (answer) => redirect(returnTo(back.href, answer, env));
+  if (error) return refuse(error);
+  if (!['', 'select_account', 'login'].includes(prompt)) return refuse({ error: 'invalid_request', error_description: 'that prompt is not known', state: ask.s });
+  const given = query.get('login_hint') || '';
+  const hint = GITHUB_NAME.test(given) ? given : '';
+  const { state, cookie } = await begin(env, 'o', JSON.stringify(ask));
+  const github = githubUrl(env, state, { prompt: prompt && 'select_account', hint });
+  const { accounts, limit } = prompt === 'login' ? { accounts: [] } : await accountsHere(req, env, now);
+  if (!prompt && accounts.length === 1 && (!hint || hint.toLowerCase() === accounts[0].handle.toLowerCase())) return useAccount(env, { state, back, ask }, accounts[0], now, fetchImpl, (why) => fail(why, HEAD), [cookie]);
+  if (accounts.length) return accountsPage({ accounts, limit, state, origin: back.origin, hint, addUrl: github }, [cookie]);
+  return redirect(github, [cookie]);
+}
+
 // A press on the list: use an account, take one off the list, or all of them, here or in every browser.
 async function accountsRoute(req, env, now, fetchImpl) {
   if (req.method !== 'POST') return new Response('Method Not Allowed', { status: 405, headers: { allow: 'POST' } });
@@ -143,10 +190,15 @@ async function accountsRoute(req, env, now, fetchImpl) {
   if (!env.SIGNING_KEY) return no('login is not set up yet');
   const account = accounts.find((a) => a.hash === hash);
   if (!account) return no('that account is not signed in here any more');
+  return useAccount(env, started, account, now, fetchImpl, no);
+}
+
+// Sends the person on with an account of this browser. cookies: of a sign-in that starts in the same answer.
+async function useAccount(env, started, account, now, fetchImpl, no, cookies = []) {
   if (account.state === 'blocked' || onBlockList(account.githubId, env)) return no('this account is blocked');
   const gh = await githubNow(env, account.githubId, fetchImpl);
-  if (!gh) return redirect(githubUrl(env, started.state, { prompt: 'select_account', hint: account.handle })); // GitHub asks the person itself
-  return sendBack(env, started, gh, account.signedIn, [], now);
+  if (!gh) return redirect(githubUrl(env, started.state, { prompt: 'select_account', hint: account.handle }), cookies); // GitHub asks the person itself
+  return sendBack(env, started, { gh, userId: account.userId }, account.signedIn, [], now);
 }
 
 export async function handle(req, env, deps = {}) {
@@ -156,6 +208,8 @@ export async function handle(req, env, deps = {}) {
 
   const asked = await personRoutes(req, env, now);
   if (asked) return asked;
+  const oidc = await oidcRoutes(req, env, now);
+  if (oidc) return oidc;
   const team = await teamRoutes(req, env, { now, findName: (name) => githubNamed(env, name, fetchImpl) });
   if (team) return team;
 
@@ -211,18 +265,16 @@ ${SITES.filter((s) => s.signIn).map((s) => `- [${s.name}](${s.url}/)`).join('\n'
     const hint = url.searchParams.get('login_hint') || '';
     if (hint && !GITHUB_NAME.test(hint)) return fail('that is not a GitHub name');
     const post = url.searchParams.get('post') === '1';
-    const state = rand();
-    const body = `${state}.${post ? 'p' : 'n'}.${encodeURIComponent(back.href)}`;
-    const cookie = stateCookie(`${body}.${await hmac(env.STATE_SECRET, body)}`, 600);
+    const { state, cookie } = await begin(env, post ? 'p' : 'n', back.href);
     const github = githubUrl(env, state, { prompt: prompt && 'select_account', hint });
     if (prompt === 'select_account' && showsList(back.origin)) {
-      const secrets = await secretsOf(req);
-      // Without the database GitHub's own picker does the job, as before.
-      const { accounts, limit } = secrets.length ? await (async () => usersOf(env).accountsOf(secrets.map((s) => s.hash), now))().catch((e) => { console.error('accounts_not_read', String(e?.message || e).slice(0, 200)); return { accounts: [] }; }) : { accounts: [] };
+      const { accounts, limit } = await accountsHere(req, env, now);
       if (accounts.length) return accountsPage({ accounts, limit, state, origin: back.origin, hint, addUrl: github }, [cookie]);
     }
     return redirect(github, [cookie]);
   }
+
+  if (url.pathname === '/authorize') return authorizeRoute(req, env, now, fetchImpl).catch((e) => { console.error('authorize_failed', String(e?.message || e).slice(0, 200)); return fail('login does not answer', HEAD); });
 
   if (url.pathname === '/accounts') return accountsRoute(req, env, now, fetchImpl).catch((e) => { console.error('accounts_failed', String(e?.message || e).slice(0, 200)); return fail('the list of accounts does not answer', HEAD); });
 
@@ -252,7 +304,7 @@ ${SITES.filter((s) => s.signIn).map((s) => `- [${s.name}](${s.url}/)`).join('\n'
       console.error('blocked_user_not_on_block_list'); // Add them to BLOCKED_GITHUB_IDS too.
       return fail('this account is blocked');
     }
-    return sendBack(env, started, gh, now, user?.hashes ? [accountsCookie([...secrets, fresh], user.hashes)] : [], now);
+    return sendBack(env, started, { gh, userId: user?.id }, now, user?.hashes ? [accountsCookie([...secrets, fresh], user.hashes)] : [], now);
   }
 
   return ok('not found', 404, 'text/plain');

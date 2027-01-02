@@ -27,6 +27,29 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id);
 CREATE INDEX IF NOT EXISTS sessions_expires ON sessions (expires);
+-- One site opened from login (ADR 0138). Signing out, there or everywhere, deletes the row.
+CREATE TABLE IF NOT EXISTS site_sessions (
+  token_hash TEXT PRIMARY KEY,   -- SHA-256 of the token that the site asks with. The token itself is never stored
+  sid TEXT NOT NULL,             -- names this session in the site's ID token. Opens nothing
+  user_id TEXT NOT NULL,
+  site TEXT NOT NULL,            -- https://learn.flisk.si
+  signed_in INTEGER NOT NULL,    -- when the person last proved who they are
+  created INTEGER NOT NULL,
+  expires INTEGER NOT NULL       -- 30 days after created
+);
+CREATE INDEX IF NOT EXISTS site_sessions_user ON site_sessions (user_id);
+CREATE INDEX IF NOT EXISTS site_sessions_expires ON site_sessions (expires);
+-- What a site changes for its session, once and within 60 seconds (ADR 0140).
+CREATE TABLE IF NOT EXISTS codes (
+  code_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  redirect_uri TEXT NOT NULL,
+  challenge TEXT NOT NULL,       -- PKCE, S256
+  nonce TEXT NOT NULL,
+  github TEXT NOT NULL,          -- what GitHub says about the person now, for the ID token. Empty without GitHub
+  signed_in INTEGER NOT NULL,
+  expires INTEGER NOT NULL
+);
 -- A user who asked for more than 20 accounts in one browser (ADR 0163). Written by hand, see README.md.
 CREATE TABLE IF NOT EXISTS account_limits (user_id TEXT PRIMARY KEY, accounts INTEGER NOT NULL);
 -- Teams (ADR 0176). A thing in another service can belong to a team; these say who is in it. The rules are in teams.js.

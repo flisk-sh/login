@@ -10,7 +10,7 @@ const COOKIE = '__Host-flisk_accounts';
 const SECRET = /^[A-Za-z0-9_-]{43}$/;
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
-const hashOf = async (secret) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret)));
+export const hashOf = async (secret) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret)));
 
 /** A secret for the cookie, and the hash that the database keeps: { secret, hash }. */
 export async function newSecret() {
