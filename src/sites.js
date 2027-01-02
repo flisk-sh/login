@@ -37,8 +37,9 @@ export const SITES = [
   site('Code', 'https://code.flisk.si', null, { note: 'A sign-in page of its own' }),
 ];
 
-// Places that use login for one step and keep nobody signed in: an agent's consent page and the trial key.
-const ONE_STEP = ['https://connectors.flisk.si', 'https://flisk.sh'];
+// Places that use login for one step and keep nobody signed in: an agent's consent page, the trial key, and Publish, which gives the
+// page that asked (Tools, the roadmap) a session of one hour.
+const ONE_STEP = ['https://connectors.flisk.si', 'https://flisk.sh', 'https://publish.flisk.si'];
 // Sites that send a person here from a page of their own, so they have no signIn address for the daily check to open.
 const OWN_PAGE = ['https://code.flisk.si'];
 const KNOWN = new Set([...SITES.filter((s) => s.signIn).map((s) => s.url), ...ONE_STEP, ...OWN_PAGE]);
