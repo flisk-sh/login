@@ -7,9 +7,10 @@
 //   list         "Switch account" opens login's own list of accounts, not GitHub's picker (src/accounts.js). Only for a site that never
 //                asks for a recent sign-in, or that reads auth_time from the token: a pick is not a new sign-in
 //   oidc         the site signs in with OpenID Connect (src/oidc.js), so "Sign out everywhere" ends it. Set it when the site has moved
+//   donePath     where an oidc site takes the code: /auth/done, unless its fliskSession() says another donePath
 //   needsGithub  the site cannot work for an account without GitHub
 //   note         what a person should know, or ''
-const site = (name, url, signIn, more = {}) => ({ name, url, signIn, picker: signIn !== null, switching: false, list: false, oidc: false, needsGithub: false, note: '', ...more });
+const site = (name, url, signIn, more = {}) => ({ name, url, signIn, picker: signIn !== null, switching: false, list: false, oidc: false, donePath: '/auth/done', needsGithub: false, note: '', ...more });
 
 export const SITES = [
   site('Platform', 'https://platform.flisk.si', '/auth/start', { switching: true, list: true }),

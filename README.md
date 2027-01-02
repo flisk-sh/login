@@ -16,7 +16,7 @@ Secrets: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `SIGNING_KEY`, `STATE_SECRE
 
 For Flisk's own sites, one after the other ([connectors ADR 0140](https://github.com/flisk-sh/connectors/blob/main/docs/adr/0140-login-speaks-openid-connect.md)). `/start` stays until the last one has moved. A site can use it once its line in `src/sites.js` says `oidc: true`.
 
-1. `GET /authorize` with `client_id` (the site's origin), `redirect_uri` (a page of it), `state`, `nonce`, `scope=openid`, `response_type=code` and a PKCE `code_challenge` (`S256`). `prompt` and `login_hint` work as below. A person with one account in this browser goes straight back.
+1. `GET /authorize` with `client_id` (the site's origin), `redirect_uri` (its `/auth/done`, or the `donePath` in `src/sites.js`, and nothing else), `state`, `nonce`, `scope=openid`, `response_type=code` and a PKCE `code_challenge` (`S256`). `prompt` and `login_hint` work as below. A person with one account in this browser goes straight back.
 2. `POST /token` changes the code for an ID token and an access token. A code works once, for 60 seconds.
 3. `POST /introspect` with the access token and `client_id` says whether the session is still open ([RFC 7662](https://www.rfc-editor.org/rfc/rfc7662)). The access token opens nothing else. An answer that is not `200` is a fault here, not a sign-out.
 4. `POST /revoke` ends the session when the person signs out of the site.

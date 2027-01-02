@@ -16,7 +16,6 @@ const ID_TOKEN_SECONDS = 60;
 const SHORT = /^[\x21-\x7e]{1,200}$/;  // state and nonce: they travel in our cookie
 const CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
 const VERIFIER = /^[A-Za-z0-9._~-]{43,128}$/;
-const MOST_REDIRECT = 600;
 const json = (body, status = 200, cache = 'no-store') => Response.json(body, { status, headers: { 'cache-control': cache } });
 const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
@@ -31,9 +30,9 @@ export function readAuthorize(query) {
   const client = clientOf(one('client_id'));
   if (!client) return { bad: 'that site is not known here' };
   const uri = one('redirect_uri') || '';
-  let back = null;
-  try { back = new URL(uri); } catch { /* answered below */ }
-  if (!back || back.origin !== client.url || back.username || back.password || back.hash || uri.includes('#') || uri.length > MOST_REDIRECT) return { bad: 'that return address is not a page of the site' };
+  // The whole address, not only the site: another page may redirect to another host and would take the code along.
+  if (uri !== client.url + client.donePath) return { bad: 'that return address is not the one of the site' };
+  const back = new URL(uri);
   const ask = { u: uri, s: one('state'), n: one('nonce'), c: one('code_challenge') };
   const no = (error, error_description) => ({ back, error: { error, error_description, ...(SHORT.test(ask.s || '') && { state: ask.s }) } });
   if (!SHORT.test(ask.s || '') || !SHORT.test(ask.n || '')) return no('invalid_request', 'state and nonce are needed, 200 characters at most');

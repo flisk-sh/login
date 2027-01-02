@@ -98,7 +98,7 @@ describe('a sign-in with a code (connectors ADR 0140)', () => {
   });
 
   test('a return address that is not the site\'s gets a page here, never a redirect', async () => {
-    for (const over of [{ redirect_uri: 'https://evil.com/' }, { redirect_uri: 'https://pages.flisk.si/auth/done' }, { redirect_uri: 'https://learn.flisk.si@evil.com/' }, { redirect_uri: `${DONE}#x` }, { redirect_uri: '' }, { client_id: 'https://evil.com', redirect_uri: 'https://evil.com/' }, { client_id: 'https://chat.flisk.si', redirect_uri: 'https://chat.flisk.si/' }]) {
+    for (const over of [{ redirect_uri: 'https://evil.com/' }, { redirect_uri: 'https://pages.flisk.si/auth/done' }, { redirect_uri: 'https://learn.flisk.si@evil.com/' }, { redirect_uri: `${DONE}#x` }, { redirect_uri: `${DONE}?x=1` }, { redirect_uri: `${LEARN}/privacy` }, { redirect_uri: '' }, { client_id: 'https://evil.com', redirect_uri: 'https://evil.com/' }, { client_id: 'https://chat.flisk.si', redirect_uri: 'https://chat.flisk.si/' }]) {
       const res = await open(ask(over));
       expect([res.status, res.headers.get('location')]).toEqual([400, null]);
     }
