@@ -28,6 +28,16 @@ PUBLIC_KEY = "g_3cGlqaMDf4mM4Bgfv8EO6js7yW_bcSW7cOUpSwLc0"
 # Analytics first asks for their teams, and only while there is no team at all. They invite the others on account.flisk.si/teams.
 FIRST_TEAM_ADMIN = "24225497"
 
+# Kinds of account besides GitHub (connectors ADR 0163): google, flisk, agent. Empty: none of them exists for anybody. A site gets
+# them only when its line in src/sites.js says anyAccount: true. google needs the secrets GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.
+ACCOUNT_KINDS = ""
+
+# Tries with a passkey or a recovery code from one address, for each Cloudflare location. Cloudflare counts; we store no address.
+[[ratelimits]]
+name = "TRIES"
+namespace_id = "163001"
+simple = { limit = 20, period = 60 }
+
 [[routes]]
 pattern = "login.flisk.si"
 custom_domain = true

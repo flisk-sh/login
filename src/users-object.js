@@ -2,9 +2,10 @@
 // can call it. The rules are in users.js.
 import { DurableObject } from 'cloudflare:workers';
 import { SCHEMA } from './schema.js';
+import * as own from './own-accounts.js';
 import { addCode, endSiteSession, siteSession, useCode } from './site-sessions.js';
 import { changeTeam, teamAt, teamsOf } from './teams.js';
-import { accountsOf, blockList, countDelete, deletePerson, endSessions, endUsers, firstUse, readPerson, recentDeletes, signInAt, sqlDb, userAt } from './users.js';
+import { accountsOf, blockList, countDelete, deletePerson, deleteUser, endSessions, endUsers, firstUse, readPerson, readUser, recentDeletes, signInAt, sqlDb, userAt } from './users.js';
 
 export class Users extends DurableObject {
   constructor(ctx, env) {
@@ -15,6 +16,23 @@ export class Users extends DurableObject {
   userAt(who, now) { return userAt(this.db, who, now); }
   signInAt(who, browser, now) { return signInAt(this.db, who, browser, now); }
   accountsOf(hashes, now) { return accountsOf(this.db, hashes, now); }
+  addChallenge(c, now) { return own.addChallenge(this.db, c, now); }
+  useChallenge(challenge, asked, now) { return own.useChallenge(this.db, challenge, asked, now); }
+  passkeyAt(id) { return own.passkeyAt(this.db, id); }
+  passkeyIds(userId) { return own.passkeyIds(this.db, userId); }
+  makeAccount(who, browser, now) { return own.makeAccount(this.db, who, browser, now); }
+  signInWithPasskey(id, browser, now) { return own.signInWithPasskey(this.db, id, browser, now); }
+  signInWithCode(hash, browser, now) { return own.signInWithCode(this.db, hash, browser, now); }
+  addPasskey(userId, key, now) { return own.addPasskey(this.db, userId, key, now); }
+  removePasskey(userId, id, here) { return own.removePasskey(this.db, userId, id, here); }
+  setCodes(userId, hashes, now) { return own.setCodes(this.db, userId, hashes, now); }
+  codesSaved(userId) { return own.codesSaved(this.db, userId); }
+  addAgent(ownerId, name, now) { return own.addAgent(this.db, ownerId, name, now); }
+  removeAgent(ownerId, agentId) { return own.removeAgent(this.db, ownerId, agentId); }
+  agentOpened(agentId, site, now) { return own.agentOpened(this.db, agentId, site, now); }
+  manageAt(userId) { return own.manageAt(this.db, userId); }
+  readUser(userId) { return readUser(this.db, userId); }
+  deleteUser(userId) { return deleteUser(this.db, userId); }
   endSessions(hashes) { return endSessions(this.db, hashes); }
   endUsers(ids) { return endUsers(this.db, ids); }
   addCode(code, now) { return addCode(this.db, code, now); }

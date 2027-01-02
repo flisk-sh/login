@@ -9,9 +9,11 @@
 //   oidc         the site signs in with OpenID Connect (src/oidc.js), so "Sign out everywhere" ends it. Set it when the site has moved
 //   donePath     the one page of the site that a person may be sent back to. Another page may redirect to another host, and would take
 //                the sign-in along. The daily check compares it with what the site asks for
+//   anyAccount   the site keeps everything under the Flisk user id, and can download and delete it by that id, so an account without
+//                GitHub works there. Needs oidc, and ACCOUNT_KINDS in wrangler.toml
 //   needsGithub  the site cannot work for an account without GitHub
 //   note         what a person should know, or ''
-const site = (name, url, signIn, more = {}) => ({ name, url, signIn, picker: signIn !== null, switching: false, list: false, oidc: false, donePath: '/auth/done', needsGithub: false, note: '', ...more });
+const site = (name, url, signIn, more = {}) => ({ name, url, signIn, picker: signIn !== null, switching: false, list: false, oidc: false, anyAccount: false, donePath: '/auth/done', needsGithub: false, note: '', ...more });
 
 export const SITES = [
   site('Platform', 'https://platform.flisk.si', '/auth/start', { switching: true, list: true }),
@@ -54,6 +56,9 @@ export const isReturnPage = (to) => SITES.every((s) => s.url !== to.origin || !s
 
 /** Does "Switch account" on this site open login's own list? */
 export const showsList = (origin) => SITES.some((s) => (s.list || s.oidc) && s.url === origin);
+
+/** Does an account without GitHub work on this site? */
+export const takesAnyAccount = (origin) => SITES.some((s) => s.oidc && s.anyAccount && s.url === origin);
 
 const row = (s) => `<tr><th scope="row"><a href="${s.url}/">${s.name}</a></th><td>${s.signIn ? 'Yes' : 'No'}</td><td>${s.switching ? 'Yes' : 'Not yet'}</td><td>${[s.needsGithub ? 'Needs GitHub' : '', s.note].filter(Boolean).join('. ')}</td></tr>`;
 

@@ -31,23 +31,27 @@ export function accountsCookie(secrets, hashes) {
   return `${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${value ? DAYS * 86400 : 0}`;
 }
 
-const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+export const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 const SEARCH = `<script>{const box=document.getElementById('find');box.addEventListener('input',()=>{const q=box.value.trim().toLowerCase();for(const li of document.querySelectorAll('.pick li'))li.hidden=!li.dataset.name.includes(q)})}</script>`;
 
 /**
  * The page behind "Switch account".
- * @param {{ accounts: { hash: string, githubId: string, handle: string }[], limit: number, state: string, origin: string, hint: string, addUrl: string }} o
+ * @param {{ accounts: { hash: string, githubId: string, handle: string, kind: string, state: string, owner?: string }[], limit: number, state: string, origin: string, hint: string, addUrl: string, canUse?: (account: any) => boolean }} o
  *   hint: the account that a link suggested. It is only shown first: nobody is switched without a press.
  */
-export function accountsBody({ accounts, limit, state, origin, hint, addUrl }) {
+export function accountsBody({ accounts, limit, state, origin, hint, addUrl, canUse = (a) => a.kind === 'github' }) {
   const site = SITES.find((s) => s.url === origin)?.name || new URL(origin).hostname;
   const hidden = (what, hash = '') => `<input type="hidden" name="state" value="${esc(state)}"><input type="hidden" name="do" value="${what}">${hash && `<input type="hidden" name="account" value="${hash}">`}`;
   const isHint = (a) => !!hint && a.handle.toLowerCase() === hint.toLowerCase();
   const sorted = [...accounts].sort((a, b) => isHint(b) - isHint(a));
-  const row = (a) => `<li data-name="${esc(a.handle.toLowerCase())}"><form class="use" method="post" action="/accounts">${hidden('use', a.hash)}<button><img src="https://avatars.githubusercontent.com/u/${esc(a.githubId)}?s=80" width="40" height="40" alt="" referrerpolicy="no-referrer"><span>${esc(a.handle)}<small>GitHub</small></span></button></form><form method="post" action="/accounts">${hidden('forget', a.hash)}<button class="out" aria-label="Sign out ${esc(a.handle)}">Sign out</button></form></li>`;
+  const kind = (a) => ({ github: 'GitHub', google: 'Google', flisk: 'Flisk account', agent: `Agent of ${esc(a.owner)}` })[a.kind];
+  const picture = (a) => (a.kind === 'github' ? `<img src="https://avatars.githubusercontent.com/u/${esc(a.githubId)}?s=80" width="40" height="40" alt="" referrerpolicy="no-referrer">` : `<span class="letter" aria-hidden="true">${esc([...a.handle][0].toUpperCase())}</span>`);
+  const label = (a, more = '') => `${picture(a)}<span>${esc(a.handle)}<small>${kind(a)}${more}</small></span>`;
+  // An agent comes and goes with its owner, so it has no "Sign out" of its own.
+  const row = (a) => `<li data-name="${esc(a.handle.toLowerCase())}">${canUse(a) ? `<form class="use" method="post" action="/accounts">${hidden('use', a.hash)}<button>${label(a)}</button></form>` : `<div class="use cannot">${label(a, a.state === 'blocked' ? '. Blocked' : a.state === 'pending' ? '. Not ready yet' : `. ${esc(site)} needs GitHub`)}</div>`}${a.kind === 'agent' ? '' : `<form method="post" action="/accounts">${hidden('forget', a.hash)}<button class="out" aria-label="Sign out ${esc(a.handle)}">Sign out</button></form>`}</li>`;
   const full = accounts.length >= limit;
   const more = limit < MOST_ACCOUNTS ? ' Need more? <a href="https://flisk.si/contact/">Write to us</a>.' : '';
-  const add = `<p><a class="add" href="${esc(addUrl)}">${!accounts.length ? 'Sign in with GitHub' : hint && !accounts.some(isHint) ? `Sign in as ${esc(hint)}` : 'Use another account'}</a></p>${full ? `<p>You have ${accounts.length} accounts in this browser, the most we allow. Another one can open ${esc(site)}, but it is not kept in this list.${more}</p>` : ''}`;
+  const add = `<p><a class="add" href="${esc(addUrl)}">${!accounts.length ? (addUrl === '/ways' ? 'Sign in' : 'Sign in with GitHub') : hint && !accounts.some(isHint) ? `Sign in as ${esc(hint)}` : 'Use another account'}</a></p>${full ? `<p>You have ${accounts.length} accounts in this browser, the most we allow. Another one can open ${esc(site)}, but it is not kept in this list.${more}</p>` : ''}`;
   const list = accounts.length
     ? `<h1>Choose an account</h1><p>to go on to ${esc(site)}</p>${accounts.length > 8 ? '<input type="search" id="find" placeholder="Find an account" aria-label="Find an account">' : ''}<ul>${sorted.map(row).join('')}</ul>${add}<form method="post" action="/accounts">${hidden('forget-all')}<button class="all">Sign out of all accounts in this list</button></form><form method="post" action="/accounts">${hidden('forget-everywhere')}<button class="all">Sign out of them in every browser</button></form><p><small>Signing out here takes an account off the list. A site where it is open stays open until you sign out there. Lost a computer? Sign out in every browser.</small></p>`
     : `<h1>You are signed out here</h1><p>No account is left in this list. A site that is still open stays open until you sign out there.</p>${add}`;

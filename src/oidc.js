@@ -69,7 +69,7 @@ const configuration = (o) => ({
   response_types_supported: ['code'], response_modes_supported: ['query'], grant_types_supported: ['authorization_code'], subject_types_supported: ['public'], id_token_signing_alg_values_supported: ['EdDSA'],
   scopes_supported: ['openid'], prompt_values_supported: ['login', 'select_account'], token_endpoint_auth_methods_supported: ['none'], introspection_endpoint_auth_methods_supported: ['none'], revocation_endpoint_auth_methods_supported: ['none'],
   code_challenge_methods_supported: ['S256'], authorization_response_iss_parameter_supported: true,
-  claims_supported: ['iss', 'aud', 'iat', 'exp', 'nonce', 'sub', 'sid', 'auth_time', 'name', 'github_id', 'github_login', 'github_created_at'],
+  claims_supported: ['iss', 'aud', 'iat', 'exp', 'nonce', 'sub', 'sid', 'auth_time', 'name', 'kind', 'github_id', 'github_login', 'github_created_at'],
 });
 
 async function tokenRoute(form, env, now) {
@@ -85,7 +85,7 @@ async function tokenRoute(form, env, now) {
   // One answer for every reason, so nobody learns which part was wrong.
   if (!got) return no('invalid_grant', 'This code is not good any more.');
   const github = got.github ? JSON.parse(got.github) : null;
-  const claims = { aud: client.url, sub: got.userId, sid: got.sid, nonce: got.nonce, auth_time: Math.floor(got.signedIn / 1000), name: github?.login ?? got.name, ...(github && { github_id: github.id, github_login: github.login, github_created_at: github.created_at }) };
+  const claims = { aud: client.url, sub: got.userId, sid: got.sid, nonce: got.nonce, auth_time: Math.floor(got.signedIn / 1000), name: github?.login ?? got.name, kind: got.kind, ...(github && { github_id: github.id, github_login: github.login, github_created_at: github.created_at }) };
   return json({ access_token: access.secret, token_type: 'Bearer', expires_in: Math.floor((got.expires - now) / 1000), scope: 'openid', id_token: await signIdToken(env, claims, now) });
 }
 
