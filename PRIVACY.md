@@ -17,6 +17,14 @@ When you sign in with GitHub, Flisk Login keeps one user for you in its database
 - if somebody invites you to a team: your GitHub name and number, the role, and who invited you. This can happen before you ever signed in. It ends after 14 days, when you accept or decline, or when the admin who invited you stops being one
 - what you changed in a team, and what others changed about you in it, for 90 days
 
+If you have an account without GitHub (not open to anybody yet), also:
+
+- with Google: Google's number for you and your name there. We ask for no email address
+- with a Flisk account: the name you chose, and for each passkey its id, its public key and the day you added it. Your finger, face or PIN never leaves your device. For recovery codes we keep a code made from each, which cannot be turned back. For five minutes, while your device answers, the question we asked it
+- with agent accounts: their names, that they are yours, and for 90 days on which site you opened them and when
+
+An account without GitHub is seen, copied and deleted on [login.flisk.si/manage](https://login.flisk.si/manage). One that never got a second way to sign in is deleted after a day. Against many tries we let Cloudflare count by IP address for a minute. We do not store the address.
+
 It stores no email address, no GitHub token, no IP address and no name of your device. We need these rows to know that it is you when you come back.
 
 **How long:** until you delete your data, or until you have not signed in for 24 months. We have no email address of yours, so we cannot warn you before that. What we keep for a browser ends 30 days after you signed in there, or when you take the account off the list. What we keep for a site ends 30 days after you opened it, or when you sign out of it or of every browser.

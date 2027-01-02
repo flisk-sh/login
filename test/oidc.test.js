@@ -69,7 +69,7 @@ describe('a sign-in with a code (connectors ADR 0140)', () => {
     const jwks = createLocalJWKSet(await (await open('/jwks')).json());
     const { payload, protectedHeader } = await jwtVerify(got.id_token, jwks, { issuer: ORIGIN, audience: LEARN, currentDate: new Date(NOW) });
     expect(protectedHeader.alg).toBe('EdDSA');
-    expect(payload).toEqual({ iss: ORIGIN, aud: LEARN, iat: NOW / 1000, exp: NOW / 1000 + 60, nonce: 'no', sub: rows('users')[0].id, sid: expect.stringMatching(/^sid_[0-9a-f]{32}$/), auth_time: NOW / 1000, name: 'ann', github_id: 7, github_login: 'ann', github_created_at: '2020-01-02T03:04:05Z' });
+    expect(payload).toEqual({ iss: ORIGIN, aud: LEARN, iat: NOW / 1000, exp: NOW / 1000 + 60, nonce: 'no', sub: rows('users')[0].id, sid: expect.stringMatching(/^sid_[0-9a-f]{32}$/), auth_time: NOW / 1000, name: 'ann', kind: 'github', github_id: 7, github_login: 'ann', github_created_at: '2020-01-02T03:04:05Z' });
   });
 
   test('the addresses are where the standard says', async () => {

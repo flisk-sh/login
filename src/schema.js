@@ -5,15 +5,15 @@ export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,           -- usr_ and 128 random bits. Never reused, says nothing about the person
   name TEXT NOT NULL,            -- shown on pages. Never used to find or allow anything
-  state TEXT NOT NULL,           -- active or blocked
+  state TEXT NOT NULL,           -- active, blocked, or pending: a Flisk account that has no second way in yet
   created INTEGER NOT NULL,      -- milliseconds
   last_day TEXT NOT NULL         -- the day of the last sign-in. 24 months later the user is deleted
 );
 CREATE TABLE IF NOT EXISTS identities (
-  provider TEXT NOT NULL,        -- github, later google
-  subject TEXT NOT NULL,         -- the provider's own id: GitHub's number
+  provider TEXT NOT NULL,        -- github or google
+  subject TEXT NOT NULL,         -- the provider's own id: GitHub's number, Google's sub
   user_id TEXT NOT NULL,
-  handle TEXT,                   -- the GitHub name now
+  handle TEXT,                   -- the GitHub name now. NULL for Google
   created INTEGER NOT NULL,
   PRIMARY KEY (provider, subject),
   UNIQUE (user_id, provider)     -- at most one of each for a user
@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS identities (
 CREATE TABLE IF NOT EXISTS sessions (
   id_hash TEXT PRIMARY KEY,      -- SHA-256 of the secret in the cookie. The secret itself is never stored
   user_id TEXT NOT NULL,
-  signed_in INTEGER NOT NULL,    -- when the person last came back from GitHub. A pick from the list does not change it
+  signed_in INTEGER NOT NULL,    -- when the person last proved who they are. A pick from the list does not change it
   expires INTEGER NOT NULL       -- 30 days after signed_in
 );
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id);
@@ -50,6 +50,36 @@ CREATE TABLE IF NOT EXISTS codes (
   signed_in INTEGER NOT NULL,
   expires INTEGER NOT NULL
 );
+-- Accounts without GitHub (ADR 0163). The rules are in own-accounts.js.
+CREATE TABLE IF NOT EXISTS passkeys (
+  id TEXT PRIMARY KEY,           -- the device's own id for the key
+  user_id TEXT NOT NULL,
+  public_key TEXT NOT NULL,      -- checks a signature, makes none
+  alg INTEGER NOT NULL,          -- the kind of key: -7, -8 or -257
+  created INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS passkeys_user ON passkeys (user_id);
+CREATE TABLE IF NOT EXISTS recovery_codes (
+  code_hash TEXT PRIMARY KEY,    -- SHA-256. A code has 100 random bits and works once
+  user_id TEXT NOT NULL,
+  created INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS recovery_codes_user ON recovery_codes (user_id);
+-- What a device must sign, once and within five minutes.
+CREATE TABLE IF NOT EXISTS challenges (
+  challenge TEXT PRIMARY KEY,
+  what TEXT NOT NULL,            -- signin, make or add
+  user_id TEXT NOT NULL,         -- for make the id that the new user will get. Empty for signin
+  name TEXT NOT NULL,            -- for make the name that the person typed
+  browser TEXT NOT NULL,         -- the sign-in or session that asked
+  expires INTEGER NOT NULL
+);
+-- An agent is a user without a sign-in of its own. Its owner opens it.
+CREATE TABLE IF NOT EXISTS agents (user_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, created INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS agents_owner ON agents (owner_id);
+-- Where its owner opened an agent account, for 90 days.
+CREATE TABLE IF NOT EXISTS agent_opens (user_id TEXT NOT NULL, site TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS agent_opens_user ON agent_opens (user_id);
 -- A user who asked for more than 20 accounts in one browser (ADR 0163). Written by hand, see README.md.
 CREATE TABLE IF NOT EXISTS account_limits (user_id TEXT PRIMARY KEY, accounts INTEGER NOT NULL);
 -- Teams (ADR 0176). A thing in another service can belong to a team; these say who is in it. The rules are in teams.js.

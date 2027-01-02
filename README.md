@@ -52,6 +52,25 @@ A browser gets the highest number of the accounts in its list.
 
 Sign-in asks GitHub for no scope and throws the GitHub token away at once.
 
+## Accounts without GitHub
+
+Built and **switched off** ([connectors ADR 0163](https://github.com/flisk-sh/connectors/blob/main/docs/adr/0163-switch-accounts-on-every-site.md), step 5). Three kinds: **Google**; a **Flisk account**, which is a name and a passkey; an **agent account**, which its owner opens from the list. People see and change theirs at `/manage`.
+
+Two switches must both be on, and the owner decides about both:
+
+1. `ACCOUNT_KINDS` in `wrangler.toml`: `google`, `flisk`, `agent`, or some of them. `google` also needs the secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, with `https://login.flisk.si/callback/google` as the redirect address.
+2. `anyAccount: true` for a site in `src/sites.js`. The site must first use OpenID Connect, keep everything under `sub`, and give and delete a person's data by it. `/person-data` finds people by their GitHub number today, so a person without one could not delete what such a site keeps. The same holds for the agent accounts of somebody with GitHub: nobody asks the sites about the agent's own `sub` yet. `test/own-accounts.test.js` fails while a site has `anyAccount: true` before that is built.
+
+The rules:
+
+- A Flisk account is `pending` until it has a second passkey or its recovery codes were saved. No site gets it before that, and after a day it is deleted.
+- A change to an account needs a sign-in from the last hour. The last passkey cannot be removed.
+- Passkeys belong to `login.flisk.si`, not to `flisk.si`, because visitors publish pages on `pages.flisk.si`.
+- An agent account gives the agent itself no access. It ends with its owner, and is blocked with its owner.
+- The pages that ask for a passkey run only their own script. And while a kind is on, no page here runs a script of another host, so the bar and footer of flisk.si and the visitor counter are gone from this host: a script on one page of an origin can use all the others.
+- Who removes a passkey is signed out in every other browser. A blocked agent account cannot be deleted by its owner.
+- The device's sign count is not kept: passkeys that a phone syncs always say 0.
+
 ## The list of sites
 
 `src/sites.js` has one line for every Flisk site where a person signs in: its sign-in address, and whether it has "Switch account". People read it at [`/sites`](https://login.flisk.si/sites), programs at `/sites.json` (connectors ADR 0163). **Add a new site there in the same week it starts to use login.** A site that is missing is written to the log as `site_not_on_list`; later it will be refused. Once a day `scripts/check-sites.mjs` opens every address and fails when a line is wrong.
@@ -86,7 +105,7 @@ Only one team exists for now: Flisk, made for the person in `FIRST_TEAM_ADMIN` (
 
 ## Files
 
-`src/index.js` routes (`/start`, `/callback`, `/accounts`, `/key`), `src/accounts.js` the list of accounts, `src/oidc.js` OpenID Connect, `src/site-sessions.js` the sites a person opened, `src/users.js` and `src/users-object.js` the users, `src/teams.js` and `src/team-routes.js` the teams, `src/token.js` identity tokens, `src/security-headers.js`, `test/`.
+`src/index.js` routes (`/start`, `/callback`, `/accounts`, `/key`), `src/accounts.js` the list of accounts, `src/oidc.js` OpenID Connect, `src/site-sessions.js` the sites a person opened, `src/own-routes.js`, `src/own-pages.js` and `src/own-accounts.js` accounts without GitHub, `src/webauthn.js` checks a passkey, `src/google.js`, `src/users.js` and `src/users-object.js` the users, `src/teams.js` and `src/team-routes.js` the teams, `src/token.js` identity tokens, `src/security-headers.js`, `test/`.
 
 ## The database
 

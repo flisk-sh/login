@@ -1,10 +1,12 @@
 // The Flisk user behind a sign-in (flisk-sh/connectors ADR 0137). A person is found by the provider's own id, never by a name:
 // a name can pass to someone else. login is the only service that writes here.
 import { ACCOUNTS, DAYS, MOST_ACCOUNTS } from './accounts.js';
+import { forgetOldAccounts, manageAt } from './own-accounts.js';
 import { forgetOldSites } from './site-sessions.js';
 import { forgetInTeams, forgetOldTeams, onlyAdminOf, teamRows } from './teams.js';
 
 const HOUR = 3600_000;
+export const MOST_AGENTS = 10; // for one owner
 
 // The one object that holds every user. The eu jurisdiction keeps its data, and the object itself, in the EU.
 export const usersOf = (env) => env.USERS.jurisdiction('eu').getByName('users');
@@ -28,16 +30,17 @@ export function sqlDb(storage) {
   return { prepare: (sql) => statement(sql), batch: async (list) => storage.transactionSync(() => list.map((s) => s.now())) };
 }
 const day = (now) => new Date(now).toISOString().slice(0, 10);
-const newId = () => `usr_${[...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+export const newId = () => `usr_${[...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
 
 // Every table with rows of a user, and the column with the user id. A deletion goes by this list, `users` last, and
 // test/users.test.js fails when a table in schema.js is missing from it.
-export const PERSONAL_TABLES = [['sessions', 'user_id'], ['site_sessions', 'user_id'], ['codes', 'user_id'], ['account_limits', 'user_id'], ['team_members', 'user_id'], ['team_changes', 'user_id'], ['identities', 'user_id'], ['users', 'id']];
+export const PERSONAL_TABLES = [['sessions', 'user_id'], ['site_sessions', 'user_id'], ['codes', 'user_id'], ['passkeys', 'user_id'], ['recovery_codes', 'user_id'], ['challenges', 'user_id'], ['agent_opens', 'user_id'], ['agents', 'user_id'], ['account_limits', 'user_id'], ['team_members', 'user_id'], ['team_changes', 'user_id'], ['identities', 'user_id'], ['users', 'id']];
 
 const find = (db, provider, subject) => db.prepare('SELECT u.id, u.name, u.state, u.last_day, i.handle FROM identities i JOIN users u ON u.id = i.user_id WHERE i.provider = ? AND i.subject = ?').bind(provider, subject).first();
 
 // The user who signs in: { id, state }. Made at the first sign-in; later only the name and the day are kept up to date.
-export async function userAt(db, { provider, subject, handle }, now) {
+// handle is the GitHub name; somebody from Google has only a name.
+export async function userAt(db, { provider, subject, handle = null, name = handle }, now) {
   const today = day(now);
   let user = await find(db, provider, subject);
   if (!user) {
@@ -45,13 +48,13 @@ export async function userAt(db, { provider, subject, handle }, now) {
     // One transaction. Of two first sign-ins at the same moment the identity takes one, and the other makes no user.
     await db.batch([
       db.prepare('INSERT INTO identities (provider, subject, user_id, handle, created) VALUES (?, ?, ?, ?, ?) ON CONFLICT(provider, subject) DO NOTHING').bind(provider, subject, id, handle, now),
-      db.prepare("INSERT INTO users (id, name, state, created, last_day) SELECT ?1, ?2, 'active', ?3, ?4 WHERE EXISTS (SELECT 1 FROM identities WHERE user_id = ?1)").bind(id, handle, now, today),
+      db.prepare("INSERT INTO users (id, name, state, created, last_day) SELECT ?1, ?2, 'active', ?3, ?4 WHERE EXISTS (SELECT 1 FROM identities WHERE user_id = ?1)").bind(id, name, now, today),
     ]);
     user = await find(db, provider, subject);
   }
-  if (user.last_day !== today || user.handle !== handle) {
+  if (user.last_day !== today || user.name !== name) {
     await db.batch([
-      db.prepare('UPDATE users SET last_day = ?, name = ? WHERE id = ?').bind(today, handle, user.id),
+      db.prepare('UPDATE users SET last_day = ?, name = ? WHERE id = ?').bind(today, name, user.id),
       db.prepare('UPDATE identities SET handle = ? WHERE provider = ? AND subject = ?').bind(handle, provider, subject),
     ]);
   }
@@ -59,23 +62,27 @@ export async function userAt(db, { provider, subject, handle }, now) {
   return { id: user.id, state: user.state };
 }
 
-const forgetOld = (db, now) => db.batch([
+export const forgetOld = (db, now) => forgetOldAccounts(db, now).then(() => db.batch([
   ...['used_tokens', 'recent_deletes'].map((t) => db.prepare(`DELETE FROM ${t} WHERE at <= ?`).bind(now - HOUR)),
   db.prepare('DELETE FROM sessions WHERE expires <= ?').bind(now),
   ...forgetOldSites(db, now),
   ...forgetOldTeams(db, now),
-]);
+]));
 
 const marks = (list) => list.map(() => '?').join(', ');
 
 // The accounts behind the hashes of one browser, in the order of its cookie, and how many it may have. A hash that is unknown,
-// ended or too old is left out.
+// ended or too old is left out. The agents of an account come right after it: they have no session of their own.
 export async function accountsOf(db, hashes, now) {
   if (!hashes.length) return { accounts: [], limit: ACCOUNTS };
-  const { results } = await db.prepare(`SELECT s.id_hash AS hash, s.user_id AS userId, s.signed_in AS signedIn, u.state, i.subject AS githubId, i.handle, l.accounts AS more
-    FROM sessions s JOIN users u ON u.id = s.user_id JOIN identities i ON i.user_id = u.id AND i.provider = 'github' LEFT JOIN account_limits l ON l.user_id = u.id
+  const { results } = await db.prepare(`SELECT s.id_hash AS hash, s.user_id AS userId, s.signed_in AS signedIn, u.state, u.name, i.subject AS githubId, i.handle, g.subject AS googleId, l.accounts AS more
+    FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN identities i ON i.user_id = u.id AND i.provider = 'github' LEFT JOIN identities g ON g.user_id = u.id AND g.provider = 'google' LEFT JOIN account_limits l ON l.user_id = u.id
     WHERE s.expires > ? AND s.id_hash IN (${marks(hashes)})`).bind(now, ...hashes).all();
-  const accounts = results.map(({ more, ...a }) => a).sort((a, b) => hashes.indexOf(a.hash) - hashes.indexOf(b.hash));
+  const people = results.map(({ more, googleId, ...a }) => ({ ...a, handle: a.handle ?? a.name, kind: a.githubId ? 'github' : googleId ? 'google' : 'flisk' })).sort((a, b) => hashes.indexOf(a.hash) - hashes.indexOf(b.hash));
+  const owners = people.filter((a) => a.state === 'active');
+  const { results: agents } = owners.length ? await db.prepare(`SELECT a.owner_id AS ownerId, a.user_id AS userId, u.name, u.state FROM agents a JOIN users u ON u.id = a.user_id WHERE a.owner_id IN (${marks(owners)}) ORDER BY a.created, a.user_id`).bind(...owners.map((a) => a.userId)).all() : { results: [] };
+  // githubId is the owner's: whoever blocks an owner blocks their agents.
+  const accounts = people.flatMap((p) => [p, ...agents.filter((a) => a.ownerId === p.userId && p.state === 'active').map(({ ownerId, ...a }) => ({ ...a, hash: `${p.hash}.${a.userId}`, signedIn: p.signedIn, handle: a.name, kind: 'agent', owner: p.handle, githubId: p.githubId }))]);
   return { accounts, limit: limitOf(results.map((r) => r.more)) };
 }
 const limitOf = (numbers) => Math.min(MOST_ACCOUNTS, Math.max(ACCOUNTS, ...numbers.map(Number)));
@@ -84,13 +91,18 @@ const limitOf = (numbers) => Math.min(MOST_ACCOUNTS, Math.max(ACCOUNTS, ...numbe
 // in the list keeps its place; with a full list the person is signed in to the site, but the list stays as it is.
 export async function signInAt(db, who, { hashes, hash }, now) {
   const user = await userAt(db, who, now);
-  if (user.state !== 'active') return user;
+  return user.state === 'active' ? startSession(db, user, { hashes, hash }, now) : user;
+}
+
+// Puts a user who just proved who they are in the list of this browser. user: { id, state }.
+export async function startSession(db, user, { hashes, hash }, now) {
   const { accounts, limit } = await accountsOf(db, hashes, now);
-  const kept = accounts.map((a) => a.hash);
-  const at = accounts.findIndex((a) => a.userId === user.id);
+  const people = accounts.filter((a) => a.kind !== 'agent');
+  const kept = people.map((a) => a.hash);
+  const at = people.findIndex((a) => a.userId === user.id);
   if (at < 0) {
     const own = await db.prepare('SELECT accounts FROM account_limits WHERE user_id = ?').bind(user.id).first();
-    if (kept.length >= Math.max(limit, limitOf([own?.accounts ?? 0]))) return { ...user, hashes: kept };
+    if (accounts.length >= Math.max(limit, limitOf([own?.accounts ?? 0]))) return { ...user, hashes: kept };
   }
   const old = at < 0 ? [] : [kept[at]];
   if (at < 0) kept.push(hash); else kept[at] = hash;
@@ -113,8 +125,15 @@ export async function endSessions(db, hashes) {
 // What login keeps about the person with this GitHub id.
 export async function readPerson(db, githubId) {
   const user = await find(db, 'github', String(githubId));
-  if (!user) return { user: null, ...(await teamRows(db, githubId)) };
-  const { created } = await db.prepare('SELECT created FROM users WHERE id = ?').bind(user.id).first();
+  return user ? { ...(await readUser(db, user.id)), ...(await teamRows(db, githubId, user.id)) } : { user: null, ...(await teamRows(db, githubId)) };
+}
+
+// What login keeps about one user, apart from teams.
+export async function readUser(db, id) {
+  const user = await db.prepare('SELECT id, name, state, created, last_day FROM users WHERE id = ?').bind(id).first();
+  if (!user) return { user: null };
+  const { created } = user;
+  const own = await manageAt(db, id);
   const { results } = await db.prepare('SELECT provider, subject, handle, created FROM identities WHERE user_id = ?').bind(user.id).all();
   const { results: open } = await db.prepare('SELECT signed_in, expires FROM sessions WHERE user_id = ? ORDER BY signed_in').bind(user.id).all();
   const { results: sites } = await db.prepare('SELECT site, created, expires FROM site_sessions WHERE user_id = ? ORDER BY created').bind(user.id).all();
@@ -125,7 +144,8 @@ export async function readPerson(db, githubId) {
     signed_in_browsers: open.map((s) => ({ since: new Date(s.signed_in).toISOString(), until: new Date(s.expires).toISOString() })),
     ...(sites.length && { open_sites: sites.map((s) => ({ site: s.site, since: new Date(s.created).toISOString(), until: new Date(s.expires).toISOString() })) }),
     ...(more && { accounts_allowed: more.accounts }),
-    ...(await teamRows(db, githubId, user.id)),
+    ...(own.passkeys.length && { passkeys: own.passkeys.map((p) => ({ id: p.id, added: new Date(p.created).toISOString() })), recovery_codes_left: own.codes }),
+    ...(own.agents.length && { agents: own.agents, agents_opened: own.opens.map((o) => ({ agent: o.name, site: o.site, at: new Date(o.at).toISOString() })) }),
   };
 }
 
@@ -137,9 +157,13 @@ export async function deletePerson(db, githubId, blocked = []) {
   if (onlyAdmin.length) return { onlyAdmin };
   await db.batch([
     ...forgetInTeams(db, githubId, user?.id),
-    ...(user ? PERSONAL_TABLES.map(([table, column]) => db.prepare(`DELETE FROM ${table} WHERE ${column} = ?`).bind(user.id)) : []),
+    ...(user ? rowsOf(db, user.id) : []),
   ]);
 }
+
+// Every row of a user and of the agents they own.
+const rowsOf = (db, id) => PERSONAL_TABLES.filter(([table]) => table !== 'agents').map(([table, column]) => db.prepare(`DELETE FROM ${table} WHERE ${column} = ?1 OR ${column} IN (SELECT user_id FROM agents WHERE owner_id = ?1)`).bind(id)).concat(db.prepare('DELETE FROM agents WHERE user_id = ?1 OR owner_id = ?1').bind(id));
+export const deleteUser = (db, id) => db.batch(rowsOf(db, id));
 
 export const firstUse = async (db, jti, now) => !!(await db.prepare('INSERT INTO used_tokens (jti, at) VALUES (?, ?) ON CONFLICT(jti) DO NOTHING RETURNING jti').bind(jti, now).first());
 

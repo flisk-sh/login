@@ -9,6 +9,10 @@ const DEFAULT_CSP = `default-src 'self'; script-src 'self' 'unsafe-inline' https
 // The same for a page with buttons that act for a signed-in person: nobody may frame it, so nobody can hide it under a page of theirs.
 export const PRIVATE_CSP = DEFAULT_CSP.replace(`frame-ancestors ${FRAME_ANCESTORS}`, "frame-ancestors 'none'");
 
+// While accounts without GitHub are on, this origin holds passkeys and recovery codes. A script on any page of an origin can use every
+// other page of it, so then no script of another host runs on any page here, those of flisk.si and the visitor counter included.
+const ownScriptsOnly = (csp) => csp.replace("script-src 'self' 'unsafe-inline' https:", "script-src 'self' 'unsafe-inline'").replace("connect-src 'self' https: wss:", "connect-src 'self'");
+
 const BASELINE = {
   'x-content-type-options': 'nosniff',
   'strict-transport-security': 'max-age=31536000; includeSubDomains',
@@ -16,12 +20,13 @@ const BASELINE = {
   'permissions-policy': 'camera=(), microphone=(), geolocation=()',
 };
 
-export function withSecurityHeaders(response) {
+export function withSecurityHeaders(response, { ownOnly = false } = {}) {
   const headers = new Headers(response.headers);
   for (const [name, value] of Object.entries(BASELINE)) if (!headers.has(name)) headers.set(name, value);
   // Content-Security-Policy: add only frame-ancestors, and only when the policy has none. An existing policy is otherwise untouched.
   const csp = headers.get('content-security-policy');
   if (!csp) headers.set('content-security-policy', DEFAULT_CSP);
   else if (!/(^|;)\s*frame-ancestors\s/i.test(csp)) headers.set('content-security-policy', `${csp.replace(/;\s*$/, '')}; frame-ancestors ${FRAME_ANCESTORS}`);
+  if (ownOnly) headers.set('content-security-policy', ownScriptsOnly(headers.get('content-security-policy')));
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers, webSocket: response.webSocket });
 }
