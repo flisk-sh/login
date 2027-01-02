@@ -10,6 +10,8 @@ When you sign in with GitHub, Flisk Login keeps one user for you in its database
 - your GitHub name and your GitHub account number
 - when your user was made, and the day you last signed in
 - for each browser where you signed in: when that was, and a code made from the secret in that browser's cookie. The code cannot open anything
+- for each site that you opened with the new sign-in: which site, since when, when you last proved who you are, and a code made from the site's key for it. Only so can "Sign out of them in every browser" end it
+- for a minute, while a site signs you in: the page you return to, and your GitHub name, number and the day your GitHub account was made
 - if you asked us for more than 20 accounts in one browser: the number you may have
 - if you are in a team: which one, your role in it, since when, and who added you
 - if somebody invites you to a team: your GitHub name and number, the role, and who invited you. This can happen before you ever signed in. It ends after 14 days, when you accept or decline, or when the admin who invited you stops being one
@@ -17,7 +19,7 @@ When you sign in with GitHub, Flisk Login keeps one user for you in its database
 
 It stores no email address, no GitHub token, no IP address and no name of your device. We need these rows to know that it is you when you come back.
 
-**How long:** until you delete your data, or until you have not signed in for 24 months. We have no email address of yours, so we cannot warn you before that. What we keep for a browser ends 30 days after you signed in there, or when you take the account off the list.
+**How long:** until you delete your data, or until you have not signed in for 24 months. We have no email address of yours, so we cannot warn you before that. What we keep for a browser ends 30 days after you signed in there, or when you take the account off the list. What we keep for a site ends 30 days after you opened it, or when you sign out of it or of every browser.
 
 When you delete your data, your GitHub number and a used one-time code stay for an hour or until the next sign-in of anybody after that. They stop a mistake from deleting many people at once.
 

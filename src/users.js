@@ -1,6 +1,7 @@
 // The Flisk user behind a sign-in (flisk-sh/connectors ADR 0137). A person is found by the provider's own id, never by a name:
 // a name can pass to someone else. login is the only service that writes here.
 import { ACCOUNTS, DAYS, MOST_ACCOUNTS } from './accounts.js';
+import { forgetOldSites } from './site-sessions.js';
 import { forgetInTeams, forgetOldTeams, onlyAdminOf, teamRows } from './teams.js';
 
 const HOUR = 3600_000;
@@ -31,7 +32,7 @@ const newId = () => `usr_${[...crypto.getRandomValues(new Uint8Array(16))].map((
 
 // Every table with rows of a user, and the column with the user id. A deletion goes by this list, `users` last, and
 // test/users.test.js fails when a table in schema.js is missing from it.
-export const PERSONAL_TABLES = [['sessions', 'user_id'], ['account_limits', 'user_id'], ['team_members', 'user_id'], ['team_changes', 'user_id'], ['identities', 'user_id'], ['users', 'id']];
+export const PERSONAL_TABLES = [['sessions', 'user_id'], ['site_sessions', 'user_id'], ['codes', 'user_id'], ['account_limits', 'user_id'], ['team_members', 'user_id'], ['team_changes', 'user_id'], ['identities', 'user_id'], ['users', 'id']];
 
 const find = (db, provider, subject) => db.prepare('SELECT u.id, u.name, u.state, u.last_day, i.handle FROM identities i JOIN users u ON u.id = i.user_id WHERE i.provider = ? AND i.subject = ?').bind(provider, subject).first();
 
@@ -61,6 +62,7 @@ export async function userAt(db, { provider, subject, handle }, now) {
 const forgetOld = (db, now) => db.batch([
   ...['used_tokens', 'recent_deletes'].map((t) => db.prepare(`DELETE FROM ${t} WHERE at <= ?`).bind(now - HOUR)),
   db.prepare('DELETE FROM sessions WHERE expires <= ?').bind(now),
+  ...forgetOldSites(db, now),
   ...forgetOldTeams(db, now),
 ]);
 
@@ -99,9 +101,9 @@ export async function signInAt(db, who, { hashes, hash }, now) {
   return { ...user, hashes: kept };
 }
 
-// Takes these users off the list of every browser, such as one that was stolen.
+// Signs these users out everywhere, such as after a stolen computer: the list of every browser, and every site that asks login (ADR 0138).
 export async function endUsers(db, ids) {
-  if (ids.length) await db.prepare(`DELETE FROM sessions WHERE user_id IN (${marks(ids)})`).bind(...ids).run();
+  if (ids.length) await db.batch(['sessions', 'site_sessions', 'codes'].map((t) => db.prepare(`DELETE FROM ${t} WHERE user_id IN (${marks(ids)})`).bind(...ids)));
 }
 
 export async function endSessions(db, hashes) {
@@ -115,11 +117,13 @@ export async function readPerson(db, githubId) {
   const { created } = await db.prepare('SELECT created FROM users WHERE id = ?').bind(user.id).first();
   const { results } = await db.prepare('SELECT provider, subject, handle, created FROM identities WHERE user_id = ?').bind(user.id).all();
   const { results: open } = await db.prepare('SELECT signed_in, expires FROM sessions WHERE user_id = ? ORDER BY signed_in').bind(user.id).all();
+  const { results: sites } = await db.prepare('SELECT site, created, expires FROM site_sessions WHERE user_id = ? ORDER BY created').bind(user.id).all();
   const more = await db.prepare('SELECT accounts FROM account_limits WHERE user_id = ?').bind(user.id).first();
   return {
     user: { id: user.id, name: user.name, state: user.state, made: new Date(created).toISOString(), last_sign_in: user.last_day },
     ways_to_sign_in: results.map((i) => ({ provider: i.provider, id: i.subject, name: i.handle, added: new Date(i.created).toISOString() })),
     signed_in_browsers: open.map((s) => ({ since: new Date(s.signed_in).toISOString(), until: new Date(s.expires).toISOString() })),
+    ...(sites.length && { open_sites: sites.map((s) => ({ site: s.site, since: new Date(s.created).toISOString(), until: new Date(s.expires).toISOString() })) }),
     ...(more && { accounts_allowed: more.accounts }),
     ...(await teamRows(db, githubId, user.id)),
   };

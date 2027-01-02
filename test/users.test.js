@@ -115,7 +115,7 @@ describe('a Flisk user', () => {
 describe('download and delete (connectors ADR 0136)', () => {
   test('every table with a user id is on the list, and users comes last', () => {
     const made = [...SCHEMA.matchAll(/CREATE TABLE IF NOT EXISTS (\w+) \(([\s\S]*?)\n?\);/g)];
-    expect(made.map((m) => m[1])).toEqual(['users', 'identities', 'sessions', 'account_limits', 'teams', 'team_members', 'team_invites', 'team_changes', 'used_tokens', 'recent_deletes']);
+    expect(made.map((m) => m[1])).toEqual(['users', 'identities', 'sessions', 'site_sessions', 'codes', 'account_limits', 'teams', 'team_members', 'team_invites', 'team_changes', 'used_tokens', 'recent_deletes']);
     const personal = made.filter((m) => m[1] === 'users' || /\buser_id\b/.test(m[2])).map((m) => m[1]);
     expect(PERSONAL_TABLES.map(([t]) => t).sort()).toEqual(personal.sort());
     expect(PERSONAL_TABLES.at(-1)[0]).toBe('users');
