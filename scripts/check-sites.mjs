@@ -10,6 +10,9 @@ export async function problemsOf(sites, fetchImpl = fetch) {
     let to;
     try { to = new URL(res.headers.get('location') || '', s.url); } catch { to = null; }
     if (to?.origin !== 'https://login.flisk.si') return `${s.name}: ${s.signIn} does not go to Flisk Login (${res.status})`;
+    let back = '';
+    try { back = new URL(to.searchParams.get('return') ?? to.searchParams.get('redirect_uri') ?? '').pathname; } catch { /* said below */ }
+    if (back !== s.donePath) return `${s.name}: comes back to ${back || 'no page'}, but sites.js says donePath: ${s.donePath}. Login refuses it`;
     const picker = to.searchParams.get('prompt') === 'select_account';
     return picker === s.picker ? '' : `${s.name}: the account picker ${picker ? 'works' : 'does not work'}, but sites.js says picker: ${s.picker}`;
   });

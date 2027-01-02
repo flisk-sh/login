@@ -6,7 +6,7 @@ Secrets: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `SIGNING_KEY`, `STATE_SECRE
 
 ## Sign in
 
-1. A site sends the visitor to `https://login.flisk.si/start?return=<its page>`. The page must be `https` on a `flisk.si` host (not `pages.flisk.si`) or `flisk.sh`.
+1. A site sends the visitor to `https://login.flisk.si/start?return=<its page>`. The page must be `https` on a `flisk.si` host (not `pages.flisk.si`) or `flisk.sh`. For a site in `src/sites.js` with a sign-in address it must be its `donePath` (`/auth/done` unless the line says another), with any query.
 2. The visitor signs in with GitHub.
 3. `login` sends them back to the page with `?flisk_token=...`: a 60-second Ed25519-signed token with `{ login, id, aud, auth_time, iat, exp }`. A site on `*.flisk.si` also gets `created_at`, the day GitHub made the account. `aud` is the site's origin, so a token made for one site is refused by another.
    Opt in with `&post=1` on `/start` and the token arrives in a POST form body (field `flisk_token`) instead of the URL, so it never sits in a log or the history. The return page must accept a POST. Without `post=1` nothing changes.

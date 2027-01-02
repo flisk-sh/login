@@ -26,7 +26,7 @@ test('every route carries the baseline headers', async () => {
 });
 
 test('the OAuth redirect still goes to GitHub, keeps its cookie and carries the headers', async () => {
-  const res = await call('/start?return=' + encodeURIComponent('https://chat.flisk.si/'));
+  const res = await call('/start?return=' + encodeURIComponent('https://chat.flisk.si/auth/done'));
   expect(res.status).toBe(302);
   expect(new URL(res.headers.get('location')).origin).toBe('https://github.com');
   expect(res.headers.get('set-cookie')).toContain('login_state=');
